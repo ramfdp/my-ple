@@ -7,7 +7,7 @@
  import {subscribeChanges} from '$lib/realtime';
  import {commentLinks} from '$lib/utils/comment-links';
  import ProjectCombobox from './ProjectCombobox.svelte';
- import {statuses,priorities,revisionLabel,taskInput,type Task,type TaskInput,type Workspace,type WorkspaceJob,type Member,type Comment,type Activity} from '$lib/workspace';
+ import {quickReactions,commentReactions,statuses,priorities,revisionLabel,taskInput,type Task,type TaskInput,type Workspace,type WorkspaceJob,type Member,type Comment,type Activity} from '$lib/workspace';
  let {task,workspace,members,jobs,onclose,onsaved}:{task:Task|null;workspace:Workspace;members:Member[];jobs:WorkspaceJob[];onclose:()=>void;onsaved:(task?:Task)=>Promise<void>}=$props();
  let dialog:HTMLDialogElement,qaDialog:HTMLDialogElement;
  let input=$state<TaskInput>({requiresQa:false,qaStage:'',title:'',description:'',relatedUrl:'',jobId:null,startDate:'',dueDate:'',status:'TODO',priority:'MEDIUM',assigneeIds:[],version:0});
@@ -28,7 +28,6 @@
  async function action(kind:'priority'|'qa'|'link',patch:Record<string,unknown>){if(!task||saving||latest||removed)return false;saving=true;error='';++syncGeneration;try{const result=await api<{task:Task}>(`/work-items/${task.id}${kind==='link'?'':'/'+kind}`,{method:'PATCH',body:JSON.stringify({...patch,version:task.version})});const base=taskInput(task),draft=Object.fromEntries(Object.entries(input).filter(([key,value])=>key!=='version'&&!(key in patch)&&JSON.stringify(value)!==JSON.stringify(base[key as keyof TaskInput])));if(kind==='priority'||priorityChoice===task.priority)priorityChoice=result.task.priority;task=result.task;input={...taskInput(task),...draft};if(kind==='link'){editingLink=false;linkFeedback='Link tersimpan.'}await onsaved(task);await collaboration();return true}catch(e){error=(e as Error).message;if(e instanceof APIError&&e.status===409)await sync()}finally{saving=false}}
  async function restore(){if(!task?.canRestore||saving)return;saving=true;error='';try{await api('/work-items/'+task.id+'/restore',{method:'POST',body:JSON.stringify({version:task.version})});await onsaved();onclose()}catch(e){error=(e as Error).message;if(e instanceof APIError&&e.status===409)await sync()}finally{saving=false}}
  async function archive(){if(!task||saving)return;saving=true;error='';try{await api('/work-items/'+task.id,{method:'DELETE',body:JSON.stringify({version:task.version})});await onsaved();onclose()}catch(e){error=(e as Error).message}finally{saving=false}}
- const reactions = [{key:'like',icon:'\u{1F44D}',en:'Thumbs-up',id:'Jempol'}, {key:'highFive',icon:'\u{1F64C}',en:'High-five',id:'Tos'}] as const;
  async function react(c:Comment,key:string){
    if(!task||saving||archived)return;
    saving=true;error='';
@@ -113,15 +112,15 @@
  <button type="button" class="reaction-trigger" popovertarget={'reaction-'+c.id} aria-label={$language==='en'?'React to comment':'Beri reaksi'} onclick={(event)=>{
  const rect=event.currentTarget.getBoundingClientRect();
  const panel=document.getElementById('reaction-'+c.id);
- if(panel){panel.style.left=Math.max(4,rect.right-100)+'px';panel.style.top=Math.min(window.innerHeight-50,rect.bottom+4)+'px'}
+ if(panel){panel.style.left=Math.max(4,Math.min(rect.left,window.innerWidth-164))+'px';panel.style.top=Math.min(window.innerHeight-50,rect.bottom+4)+'px'}
  }}>+</button>
- <div id={'reaction-'+c.id} popover="auto" class="reaction-picker">{#each reactions as r}
+ <div id={'reaction-'+c.id} popover="auto" class="reaction-picker">{#each quickReactions as r}
  <button type="button" disabled={saving} aria-label={$language==='en'?r.en:r.id} aria-pressed={c.myReaction===r.key} onclick={(event)=>{
  const panel=event.currentTarget.parentElement;
  panel?.hidePopover();panel?.previousElementSibling instanceof HTMLElement && panel.previousElementSibling.focus();
  void react(c,r.key)
  }}>{r.icon}</button>{/each}</div>{/if}
- {#each reactions as r}{#if c[r.key]>0}{@const authorLabel = ($language === 'en' ? 'Comment by ' : 'Komentar oleh ') + c.name}<span class:mine={c.myReaction===r.key} class="reaction-count" role="img" title={authorLabel} aria-label={($language==='en'?r.en:r.id)+' '+c[r.key]+', '+authorLabel}>{r.icon} {c[r.key]}</span>{/if}{/each}
+ {#each commentReactions as r}{#if c[r.key]>0}{@const authorLabel = ($language === 'en' ? 'Comment by ' : 'Komentar oleh ') + c.name}<span class:mine={c.myReaction===r.key} class="reaction-count" role="img" title={authorLabel} aria-label={($language==='en'?r.en:r.id)+' '+c[r.key]+', '+authorLabel}>{r.icon} {c[r.key]}</span>{/if}{/each}
  </div></article>{:else}<p>{$translate("Belum ada komentar.")}</p>{/each}</div>
  {#if !archived}<form class="ws-comment-form" onsubmit={sendComment}><label>{$translate("Komentar baru")}<textarea required maxlength="4000" rows="2" bind:value={comment} disabled={saving} aria-autocomplete="list" aria-controls="mention-list"></textarea></label>{#if mentionChoices.length}<ul id="mention-list" class="ws-mentions" aria-label={$translate("Pilih user yang disebut")}>{#each mentionChoices as member}<li><button type="button" onclick={()=>mention(member)}>@{member.name}</button></li>{/each}</ul>{/if}<button type="submit" disabled={saving||!comment.trim()}>{$translate("Kirim Komentar")}</button></form>{/if}</section>
  <section><h3>{$translate("Activity History")}</h3><ul class="ws-activity">{#each activity as a}{@const formatted=formatActivity(a,$language)}<li>{formatted.title}<br/><small>{formatted.timestamp}</small></li>{/each}</ul></section>
@@ -145,7 +144,7 @@
  .ws-comment:hover .reaction-trigger,.ws-comment:focus-within .reaction-trigger,.ws-comment:has(:popover-open) .reaction-trigger{opacity:1}
  @media(hover:none){.reaction-trigger{opacity:1}}
  .reaction-picker{position:fixed;inset:auto;margin:0;padding:4px;border:1px solid #ccc;border-radius:12px;background:white}
- .reaction-picker button{padding:6px;background:transparent;border:0;cursor:pointer}
+ .reaction-picker button{width:36px;padding:6px;background:transparent;border:0;cursor:pointer}
  .reaction-count{display:inline-block;padding:1px 5px;border-radius:8px}
  .mine,.reaction-picker button[aria-pressed=true]{background:var(--his-primary-soft)}
 

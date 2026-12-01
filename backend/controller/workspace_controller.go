@@ -415,7 +415,7 @@ func (c *WorkspaceController) task(w http.ResponseWriter, r *http.Request, userI
 			if !DecodeStrictJSON(w, r, &in) {
 				return
 			}
-			if in.Reaction != "like" && in.Reaction != "highFive" {
+			if model.WorkReactionIcons[in.Reaction] == "" {
 				workspaceError(w, db.ErrWorkspaceInvalid)
 				return
 			}

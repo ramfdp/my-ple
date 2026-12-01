@@ -80,16 +80,24 @@ type WorkItemInput struct {
 	AssigneeIDs   []string `json:"assigneeIds"`
 	Version       int      `json:"version"`
 }
+
+var WorkReactionIcons = map[string]string{
+	"like": "👍", "highFive": "🙌", "foldedHands": "🙏", "magnifyingGlass": "🔍", "writingHand": "✍️",
+}
+
 type WorkComment struct {
-	AvatarURL  string    `json:"avatarUrl"`
-	Likes      int       `json:"like"`
-	HighFives  int       `json:"highFive"`
-	MyReaction string    `json:"myReaction"`
-	ID         string    `json:"id"`
-	UserID     string    `json:"userId"`
-	Name       string    `json:"name"`
-	Content    string    `json:"content"`
-	CreatedAt  time.Time `json:"createdAt"`
+	FoldedHands       int       `json:"foldedHands"`
+	MagnifyingGlasses int       `json:"magnifyingGlass"`
+	WritingHands      int       `json:"writingHand"`
+	AvatarURL         string    `json:"avatarUrl"`
+	Likes             int       `json:"like"`
+	HighFives         int       `json:"highFive"`
+	MyReaction        string    `json:"myReaction"`
+	ID                string    `json:"id"`
+	UserID            string    `json:"userId"`
+	Name              string    `json:"name"`
+	Content           string    `json:"content"`
+	CreatedAt         time.Time `json:"createdAt"`
 }
 type WorkActivity struct {
 	ID        string          `json:"id"`
