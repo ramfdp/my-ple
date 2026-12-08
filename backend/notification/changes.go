@@ -92,12 +92,20 @@ func (s *Service) Relay(ctx context.Context, databaseURL string) {
 		if err == nil {
 			_, err = conn.Exec(ctx, `LISTEN my_ple_changes`)
 			if err == nil {
+				_, err = conn.Exec(ctx, `LISTEN my_ple_revoked`)
+			}
+			if err == nil {
+				s.Hub.RecheckSessions(ctx, s.DB)
 				retry = time.Second
 			}
 			for err == nil {
 				var event *pgconn.Notification
 				event, err = conn.WaitForNotification(ctx)
 				if err == nil {
+					if event.Channel == "my_ple_revoked" {
+						s.Hub.CloseSession(event.Payload)
+						continue
+					}
 					var change Change
 					if json.Unmarshal([]byte(event.Payload), &change) == nil {
 						s.deliverChange(ctx, change)

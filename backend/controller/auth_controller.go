@@ -164,7 +164,7 @@ func (c *AuthController) Logout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if current, ok := middleware.GetClaims(r.Context()); ok && c.OnLogout != nil {
-			c.OnLogout(current.ID)
+			c.OnLogout(current.SessionID)
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: middleware.SessionCookie, Path: "/", HttpOnly: true, Secure: c.SecureCookie, SameSite: http.SameSiteLaxMode, MaxAge: -1})

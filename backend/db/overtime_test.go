@@ -1,9 +1,54 @@
 package db
 
 import (
-	"my-ple-backend/model"
+	"context"
+	"database/sql"
+	"errors"
+	"os"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"my-ple-backend/model"
 )
+
+func TestSubmitOvertimeQueryFailure(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	if _, err := conn.Exec(`CREATE TEMP TABLE overtime_sheets(id uuid, user_id uuid, period date, status text, version int);
+		CREATE TEMP TABLE overtime_entries(sheet_id uuid)`); err != nil {
+		t.Fatal(err)
+	}
+	database := NewDatabase(conn)
+	user := NewID()
+	submit := func() error {
+		_, err := database.SubmitOvertimeSheet(context.Background(), user, "2026-12", 0)
+		return err
+	}
+	if err := submit(); !errors.Is(err, ErrOvertimeInvalid) {
+		t.Fatalf("missing sheet: %v", err)
+	}
+	if _, err := conn.Exec("INSERT INTO overtime_sheets VALUES ($1,$2,'2026-12-01','DRAFT',0)", NewID(), user); err != nil {
+		t.Fatal(err)
+	}
+	if err := submit(); !errors.Is(err, ErrOvertimeInvalid) {
+		t.Fatalf("empty sheet: %v", err)
+	}
+	if _, err := conn.Exec("ALTER TABLE pg_temp.overtime_entries RENAME COLUMN sheet_id TO other_id"); err != nil {
+		t.Fatal(err)
+	}
+	var dbErr *pgconn.PgError
+	if err := submit(); !errors.As(err, &dbErr) || dbErr.Code != "42703" {
+		t.Fatalf("expected PostgreSQL undefined_column, got %v", err)
+	}
+}
 
 func TestNormalizeOvertimeEntriesClassifiesAndAuditsOverrides(t *testing.T) {
 	items, err := normalizeOvertimeEntries("2026-10", []model.OvertimeEntryInput{

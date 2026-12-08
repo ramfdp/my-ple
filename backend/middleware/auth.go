@@ -20,7 +20,7 @@ type claimsKey struct{}
 const SessionCookie = "my_ple_session"
 
 type SessionStore interface {
-	FindSessionUser(context.Context, string) (model.User, time.Time, error)
+	FindSessionUser(context.Context, string) (model.Claims, time.Time, error)
 }
 
 func RequireAuth(store SessionStore, next http.Handler) http.Handler {
@@ -51,14 +51,14 @@ func Authenticated(r *http.Request, store SessionStore) (model.Claims, time.Time
 	if err != nil || cookie.Value == "" || store == nil {
 		return model.Claims{}, time.Time{}, sql.ErrNoRows
 	}
-	u, expires, err := store.FindSessionUser(r.Context(), HashToken(cookie.Value))
+	claims, expires, err := store.FindSessionUser(r.Context(), HashToken(cookie.Value))
 	if err != nil {
 		return model.Claims{}, time.Time{}, err
 	}
-	if !u.IsActive || !expires.After(time.Now()) {
+	if !expires.After(time.Now()) {
 		return model.Claims{}, time.Time{}, sql.ErrNoRows
 	}
-	return model.Claims{ID: u.ID, Name: u.Name, Email: u.Email, Username: u.Username, RoleID: u.RoleID, RoleName: u.RoleName, ExpiresAt: expires.UnixMilli()}, expires, nil
+	return claims, expires, nil
 }
 
 func NewSessionToken() (string, string, error) {

@@ -158,15 +158,28 @@ func (db *Database) CreateSession(ctx context.Context, userID, tokenHash string,
 	return err
 }
 
-func (db *Database) FindSessionUser(ctx context.Context, tokenHash string) (model.User, time.Time, error) {
-	var u model.User
+func (db *Database) FindSessionUser(ctx context.Context, tokenHash string) (model.Claims, time.Time, error) {
+	var claims model.Claims
 	var expires time.Time
-	err := db.Conn.QueryRowContext(ctx, `UPDATE sessions s SET last_activity_at=NOW() FROM users u JOIN roles r ON u.role_id=r.id WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.is_active RETURNING u.id,u.name,u.email,u.role_id,r.name,u.username,u.password_hash,u.job_title,u.salary,u.residence,u.phone_number,u.employment_status,u.avatar_url,u.is_active,u.created_at,u.updated_at,u.language,s.expires_at`, tokenHash).Scan(&u.ID, &u.Name, &u.Email, &u.RoleID, &u.RoleName, &u.Username, &u.PasswordHash, &u.JobTitle, &u.Salary, &u.Residence, &u.PhoneNumber, &u.EmploymentStatus, &u.AvatarURL, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.Language, &expires)
-	return u, expires, err
+	err := db.Conn.QueryRowContext(ctx, `UPDATE sessions s SET last_activity_at=NOW() FROM users u JOIN roles r ON u.role_id=r.id
+        WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.is_active
+        RETURNING s.id,u.id,u.name,u.email,u.username,u.role_id,r.name,s.expires_at`, tokenHash).
+		Scan(&claims.SessionID, &claims.ID, &claims.Name, &claims.Email, &claims.Username, &claims.RoleID, &claims.RoleName, &expires)
+	claims.ExpiresAt = expires.UnixMilli()
+	return claims, expires, err
+}
+
+func (db *Database) SessionActive(ctx context.Context, sessionID string) (bool, error) {
+	var active bool
+	err := db.Conn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.id=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.is_active)`, sessionID).Scan(&active)
+	return active, err
 }
 
 func (db *Database) RevokeSession(ctx context.Context, tokenHash string) error {
-	_, err := db.Conn.ExecContext(ctx, `UPDATE sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL`, tokenHash)
+	_, err := db.Conn.ExecContext(ctx, `WITH revoked AS (
+        UPDATE sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL RETURNING id
+    ) SELECT pg_notify('my_ple_revoked',id::text) FROM revoked`, tokenHash)
 	return err
 }
 

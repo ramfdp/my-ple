@@ -23,6 +23,8 @@
 
     const editable = $derived(sheet?.status === 'DRAFT'||sheet?.status === 'REJECTED');
     let manualPeriod = false;
+    let loadSequence = 0;
+    let localConflict = $state<Record<string,Draft>|null>(null);
 
     const dates = $derived(calendarDates(period));
 
@@ -41,43 +43,69 @@
     }
 
     function draftKey(item=sheet){
-        return item?`overtime:${item.userId}:${period}`:''
+        return item?`overtime:${item.userId}:${item.period}`:''
     }
 
     function hydrate(item:OvertimeSheet){
         sheet = item;
         const next:Record<string,Draft>={};
 
-        for(const date of calendarDates(period))next[date] = blank(date);
+        for(const date of calendarDates(item.period))next[date] = blank(date);
         for(const entry of item.entries)next[entry.workDate] = {...entry};
 
-        if(item.status==='DRAFT'||item.status==='REJECTED'){
-            const saved=loadOvertimeDraft(sessionStorage,draftKey(item));
-
-            if(saved)for(const date of calendarDates(period)){
-                const row=saved[date];
-                if(row&&typeof row==='object'&&!Array.isArray(row))next[date]={...next[date],...row}
+        localConflict = null;
+        const saved = loadOvertimeDraft(sessionStorage,draftKey(item));
+        if(saved){
+            const source = saved.rows && typeof saved.rows === 'object' ? saved.rows : saved;
+            const local = {...next};
+            for(const date of calendarDates(item.period)){
+                const row = (source as Record<string,Partial<Draft>>)[date];
+                if(row && typeof row === 'object') local[date]={...next[date],...row,workDate:date};
             }
+            if(saved.version === item.version && (item.status==='DRAFT'||item.status==='REJECTED')){
+                rows = local;
+                return;
+            }
+            localConflict = local;
         }
         rows = next
     }
 
     function persistDraft(){
-        if(sheet&&editable)saveOvertimeDraft(sessionStorage,draftKey(),rows)
+        if(sheet && editable && !localConflict)saveOvertimeDraft(sessionStorage,draftKey(),{version:sheet.version,rows})
+    }
+
+    function resolveDraft(useLocal:boolean){
+        if(!sheet || !localConflict)return;
+        if(useLocal)rows=localConflict;
+        localConflict=null;
+        if(useLocal)persistDraft();
+        else sessionStorage.removeItem(draftKey());
+    }
+
+    function rowSummary(row:Draft){
+        return [row.startTime,row.endTime,row.dayType,row.overrideReason,row.project,row.description].filter(Boolean).join(' / ');
     }
 
     async function load(){
+        const request = ++loadSequence;
+        const requestedPeriod = period;
+        sheet=null;
+        localConflict=null;
+        submissionOpen=false;
         loading = true;
         error='';
         notice='';
         try{
-            const result=await api<{sheet:OvertimeSheet; submissionOpen:boolean}>(`/overtime-sheets/${period}`);
+            const result=await api<{sheet:OvertimeSheet; submissionOpen:boolean}>(`/overtime-sheets/${requestedPeriod}`);
+            if(request !== loadSequence || period !== requestedPeriod)return;
+            if(result.sheet.period !== requestedPeriod)throw new Error('Terjadi kesalahan. Coba lagi.');
             hydrate(result.sheet);
             submissionOpen=result.submissionOpen
         } catch(e){
-            error=(e as Error).message
+            if(request === loadSequence)error=(e as Error).message
         } finally{
-            loading=false
+            if(request === loadSequence)loading=false
         }
     }
 
@@ -88,12 +116,12 @@
             period = current;
             void load()
         });
-        const stopChanges=subscribeChanges(['overtime.changed'],()=>load());
+        const stopChanges=subscribeChanges(['overtime.changed'],()=>{if(!busy)void load()});
         return ()=>{stopPeriod();stopChanges()}
     });
 
     async function save(showNotice=true){
-        if(!sheet||busy)
+        if(!sheet||sheet.period!==period||loading||busy||localConflict)
         return null;
         const entries=[];
 
@@ -174,7 +202,7 @@
     </header>
 
     <section class="ws-panel overtime-toolbar">
-        <label>{$translate('Periode')}<input type="month" value={period} onchange={(e)=>{
+        <label>{$translate('Periode')}<input type="month" disabled={busy} value={period} onchange={(e)=>{
             const v=e.currentTarget.value;
             if(!v)return;
             manualPeriod=true;
@@ -200,8 +228,18 @@
 
     {#if loading}
         <p role="status">{$translate('Memuat lembar lembur…')}</p>
-    {:else if sheet}
-        <OvertimeSheetView {sheet} {period} bind:rows {editable} {busy} onclear={clearRow} onpersist={persistDraft}/>
+    {:else if sheet && sheet.period===period}
+        {#if localConflict}
+            <section class="ws-panel" aria-label={$translate('Draf lokal')}>
+                <p>{$translate('Bandingkan draf lokal dengan versi server sebelum melanjutkan.')}</p>
+                {#each dates.filter(date=>rowSummary(localConflict![date])!==rowSummary(rows[date])) as date}
+                    <p><strong>{date}</strong><br/>{$translate('Draf lokal')}: {rowSummary(localConflict[date])}<br/>Server: {rowSummary(rows[date])}</p>
+                {/each}
+                {#if editable}<button onclick={()=>resolveDraft(true)}>{$translate('Gunakan draf lokal')}</button>{/if}
+                <button onclick={()=>resolveDraft(false)}>{$translate('Gunakan versi server')}</button>
+            </section>
+        {/if}
+        <OvertimeSheetView {sheet} {period} bind:rows editable={editable && !localConflict} {busy} onclear={clearRow} onpersist={persistDraft}/>
 
         {#if sheet.reviewerNote}
         <p class="ws-panel">
@@ -211,7 +249,7 @@
         {/if}
 
         <div class="overtime-actions">
-            {#if editable}
+            {#if editable && !localConflict}
                 <button type="button" onclick={()=>void save()} disabled={busy}>{busy?$translate('Menyimpan…'):$translate('Simpan Draf')}</button>
                 <button class="ws-primary" type="button" onclick={submit} disabled={busy||!submissionOpen||!hasEntries}>{$translate('Ajukan lembur')}</button>
             {/if}

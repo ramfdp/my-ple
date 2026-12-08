@@ -82,7 +82,7 @@ test('realtime refresh preserves detail and restores the note only for the same 
 test('decision failure keeps the note and successful decision clears its draft', async () => {
  const page = approvalPage();
  await page.run('load()');
- page.run("selected={id:'sheet-1',status:'SUBMITTED'};updateReviewerNote('Periksa kembali');");
+ page.run("selected={id:'sheet-1',status:'SUBMITTED',version:3};updateReviewerNote('Periksa kembali');");
  page.respond(async () => { throw new Error('Gagal menyimpan'); });
  await page.run("decide('REJECTED')");
  assert.equal(page.run("reviewerNoteDrafts.get('sheet-1')"), 'Periksa kembali');
@@ -95,7 +95,7 @@ test('decision failure keeps the note and successful decision clears its draft',
   return { employees: [] };
  });
  await page.run("decide('REJECTED')");
- assert.deepEqual(submitted, { status: 'REJECTED', reviewerNote: 'Periksa kembali' });
+ assert.deepEqual(submitted, { version:3, status: 'REJECTED', reviewerNote: 'Periksa kembali' });
  assert.equal(page.run("reviewerNoteDrafts.has('sheet-1')"), false);
 });
 
@@ -108,4 +108,39 @@ test('explicit filter reload still closes the previous review', async () => {
  assert.equal(page.run('selected'), null);
  await loading;
  assert.equal(page.run('loading'), false);
+});
+
+test('stale month responses and old local drafts cannot replace the current sheet',async()=>{
+ const source=readFileSync(new URL('../src/routes/overtime/+page.svelte',import.meta.url),'utf8');
+ const script=source.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;$/gm,'');
+ const lib=await import('../src/lib/overtime.ts');
+ const pending=[],cache=new Map();
+ const context=vm.createContext({...lib,defaultOvertimePeriod:()=>'2026-11',
+  $state:v=>v,$derived:v=>v,onMount:()=>{},
+  api:()=>new Promise((resolve,reject)=>pending.push({resolve,reject})),
+  sessionStorage:{getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)}
+ });
+ const run=code=>vm.runInContext(code,context);
+ run(ts.transpile(script,{target:ts.ScriptTarget.ESNext}));
+ const result=period=>({sheet:{userId:'employee',period,version:2,status:'DRAFT',entries:[]},submissionOpen:true});
+ const first=run('load()'),second=run("period='2026-12';load()");
+ const day='2026-12-01',key='overtime:employee:2026-12',rows={[day]:{description:'local'}};
+ cache.set(key,JSON.stringify({version:1,rows}));
+ pending[1].resolve(result('2026-12'));await second;
+ pending[0].resolve(result('2026-11'));await first;
+ assert.equal(run('sheet.period'),'2026-12');
+ assert.equal(run('rows["2026-12-01"].description'),'');
+ assert.equal(run('localConflict["2026-12-01"].description'),'local');
+ assert.equal(await run('save()'),null);
+ run('resolveDraft(false)');
+ assert.equal(cache.has(key),false);
+ cache.set(key,JSON.stringify(rows));
+ const legacy=run('load()');pending[2].resolve(result('2026-12'));await legacy;
+ assert.equal(run('localConflict["2026-12-01"].description'),'local');
+ const same=run('load()');cache.set(key,JSON.stringify({version:2,rows}));pending[3].resolve(result('2026-12'));await same;
+ assert.equal(run('localConflict'),null);
+ assert.equal(run('rows["2026-12-01"].description'),'local');
+ const failed=run("period='2027-01';load()");pending[4].reject(new Error('offline'));await failed;
+ assert.equal(run('sheet'),null);
+ assert.equal(await run('save()'),null);
 });

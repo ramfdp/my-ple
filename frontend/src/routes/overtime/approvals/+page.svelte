@@ -84,12 +84,13 @@
             notice='';
             try{
                 selected=(await api<{sheet:OvertimeSheet}>(`/overtime-approvals/${selected.id}/decision`,{
-                    method:'POST',body:JSON.stringify({status:decision,reviewerNote:reviewerNote.trim()})
+                    method:'POST',body:JSON.stringify({version:selected.version,status:decision,reviewerNote:reviewerNote.trim()})
                 })).sheet;
                 reviewerNoteDrafts.delete(selected.id);
                 notice = decision === 'APPROVED'?'Lembur disetujui.':'Lembur dikembalikan untuk diperbaiki.';
                 await load()
             } catch(e){
+                if ((e as {status?:number}).status === 409) { selected=null; await load(true); }
                 error=(e as Error).message
             } finally{
                 busy=false

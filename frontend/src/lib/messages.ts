@@ -1,4 +1,8 @@
 export const messages = {
+ "Draf lokal": ["Draf lokal","Local draft"],
+ "Bandingkan draf lokal dengan versi server sebelum melanjutkan.": ["Bandingkan draf lokal dengan versi server sebelum melanjutkan.","Compare your local draft with the server version before continuing."],
+ "Gunakan draf lokal": ["Gunakan draf lokal","Use local draft"],
+ "Gunakan versi server": ["Gunakan versi server","Use server version"],
  "Gagal keluar. Coba lagi.": ["Gagal keluar. Coba lagi.", "Unable to log out. Try again."],
   "Coba lagi menonaktifkan notifikasi desktop": ["Coba lagi menonaktifkan notifikasi desktop", "Retry turning off desktop notifications"],
   "Memeriksa notifikasi desktop…": ["Memeriksa notifikasi desktop…", "Checking desktop notifications…"],

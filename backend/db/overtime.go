@@ -14,11 +14,6 @@ var ErrOvertimeForbidden = errors.New("Anda tidak berhak mengakses atau meninjau
 var ErrOvertimeConflict = errors.New("Data lembur sudah berubah atau diproses. Muat ulang data.")
 var ErrOvertimeWindow = errors.New("Pengajuan hanya tersedia tanggal 26 sampai 5 bulan berikutnya.")
 
-type overtimeQuerier interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
 const overtimeSheetSelect = `SELECT s.id,s.user_id,u.name,r.name,to_char(s.period,'YYYY-MM'),s.status,s.version,
  COALESCE(t.actual,0),COALESCE(t.weighted,0),s.submitted_at,s.reviewed_by,COALESCE(rv.name,''),s.reviewed_at,s.reviewer_note,s.created_at,s.updated_at
  FROM overtime_sheets s JOIN users u ON u.id=s.user_id JOIN roles r ON r.id=u.role_id LEFT JOIN users rv ON rv.id=s.reviewed_by
@@ -33,7 +28,7 @@ func scanOvertimeSheet(row interface{ Scan(...any) error }) (model.OvertimeSheet
 	return item, err
 }
 
-func loadOvertimeEntries(ctx context.Context, q overtimeQuerier, sheetID string) ([]model.OvertimeEntry, error) {
+func loadOvertimeEntries(ctx context.Context, q *sql.Tx, sheetID string) ([]model.OvertimeEntry, error) {
 	rows, err := q.QueryContext(ctx, `SELECT work_date::text,to_char(start_time,'HH24:MI'),to_char(end_time,'HH24:MI'),day_type,is_override,override_reason,project,description,actual_minutes,weighted_minutes FROM overtime_entries WHERE sheet_id=$1 ORDER BY work_date`, sheetID)
 	if err != nil {
 		return nil, err
@@ -106,7 +101,7 @@ func (db *Database) OvertimeSheet(ctx context.Context, userID, period string) (m
 	if _, err := model.ParseOvertimePeriod(period); err != nil {
 		return model.OvertimeSheet{}, ErrOvertimeInvalid
 	}
-	item, err := scanOvertimeSheet(db.Conn.QueryRowContext(ctx, overtimeSheetSelect+`WHERE s.user_id=$1 AND s.period=$2::date`, userID, period+"-01"))
+	item, err := db.readOvertimeSheet(ctx, "", `WHERE s.user_id=$1 AND s.period=$2::date`, userID, period+"-01")
 	if errors.Is(err, sql.ErrNoRows) {
 		role, roleErr := db.overtimeRole(ctx, userID)
 		if roleErr != nil {
@@ -118,10 +113,6 @@ func (db *Database) OvertimeSheet(ctx context.Context, userID, period string) (m
 		}
 		return model.OvertimeSheet{UserID: userID, EmployeeName: name, EmployeeRole: role, Period: period, Status: "DRAFT", Entries: []model.OvertimeEntry{}}, nil
 	}
-	if err != nil {
-		return item, err
-	}
-	item.Entries, err = loadOvertimeEntries(ctx, db.Conn, item.ID)
 	return item, err
 }
 
@@ -173,11 +164,14 @@ func (db *Database) SubmitOvertimeSheet(ctx context.Context, userID, period stri
 	var id, status string
 	var currentVersion, count int
 	err = tx.QueryRowContext(ctx, `SELECT s.id,s.status,s.version,(SELECT count(*) FROM overtime_entries e WHERE e.sheet_id=s.id) FROM overtime_sheets s WHERE s.user_id=$1 AND s.period=$2::date FOR UPDATE`, userID, period+"-01").Scan(&id, &status, &currentVersion, &count)
-	if errors.Is(err, sql.ErrNoRows) || count == 0 {
+	if errors.Is(err, sql.ErrNoRows) {
 		return model.OvertimeSheet{}, ErrOvertimeInvalid
 	}
 	if err != nil {
 		return model.OvertimeSheet{}, err
+	}
+	if count == 0 {
+		return model.OvertimeSheet{}, ErrOvertimeInvalid
 	}
 	if status == "SUBMITTED" && currentVersion == version+1 {
 		_ = tx.Rollback()
@@ -227,15 +221,27 @@ func (db *Database) OvertimeReviewSheet(ctx context.Context, reviewerID, sheetID
 	if err != nil || !overtimeReviewerRole(role) || !workspaceUUID(sheetID) {
 		return model.OvertimeSheet{}, ErrOvertimeForbidden
 	}
-	item, err := scanOvertimeSheet(db.Conn.QueryRowContext(ctx, overtimeSheetSelect+`WHERE s.id=$1`, sheetID))
+	return db.readOvertimeSheet(ctx, role, `WHERE s.id=$1`, sheetID)
+}
+
+func (db *Database) readOvertimeSheet(ctx context.Context, reviewerRole, filter string, args ...any) (model.OvertimeSheet, error) {
+	tx, err := db.Conn.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return model.OvertimeSheet{}, err
+	}
+	defer tx.Rollback()
+	item, err := scanOvertimeSheet(tx.QueryRowContext(ctx, overtimeSheetSelect+filter, args...))
 	if err != nil {
 		return item, err
 	}
-	if strings.EqualFold(role, "Finance") && item.Status == "DRAFT" {
+	if strings.EqualFold(reviewerRole, "Finance") && item.Status == "DRAFT" {
 		return model.OvertimeSheet{}, ErrOvertimeForbidden
 	}
-	item.Entries, err = loadOvertimeEntries(ctx, db.Conn, item.ID)
-	return item, err
+	item.Entries, err = loadOvertimeEntries(ctx, tx, item.ID)
+	if err != nil {
+		return item, err
+	}
+	return item, tx.Commit()
 }
 
 func (db *Database) DecideOvertime(ctx context.Context, reviewerID, sheetID string, input model.OvertimeDecision) (model.OvertimeSheet, error) {
@@ -244,10 +250,13 @@ func (db *Database) DecideOvertime(ctx context.Context, reviewerID, sheetID stri
 	if err != nil || !overtimeReviewerRole(role) || !workspaceUUID(sheetID) {
 		return model.OvertimeSheet{}, ErrOvertimeForbidden
 	}
+	if input.Version < 1 {
+		return model.OvertimeSheet{}, ErrOvertimeConflict
+	}
 	if (input.Status != "APPROVED" && input.Status != "REJECTED") || len(input.ReviewerNote) > 4000 || (input.Status == "REJECTED" && input.ReviewerNote == "") {
 		return model.OvertimeSheet{}, ErrOvertimeInvalid
 	}
-	result, err := db.Conn.ExecContext(ctx, `UPDATE overtime_sheets SET status=$3,version=version+1,reviewed_by=$2,reviewed_at=NOW(),reviewer_note=$4,reviewed_notified=false,updated_at=NOW() WHERE id=$1 AND status='SUBMITTED' AND user_id<>$2 AND EXISTS(SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=$2 AND u.is_active AND r.name IN ('Finance','Admin'))`, sheetID, reviewerID, input.Status, input.ReviewerNote)
+	result, err := db.Conn.ExecContext(ctx, `UPDATE overtime_sheets SET status=$3,version=version+1,reviewed_by=$2,reviewed_at=NOW(),reviewer_note=$4,reviewed_notified=false,updated_at=NOW() WHERE id=$1 AND version=$5 AND status='SUBMITTED' AND user_id<>$2 AND EXISTS(SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=$2 AND u.is_active AND r.name IN ('Finance','Admin'))`, sheetID, reviewerID, input.Status, input.ReviewerNote, input.Version)
 	if err != nil {
 		return model.OvertimeSheet{}, err
 	}
@@ -257,7 +266,7 @@ func (db *Database) DecideOvertime(ctx context.Context, reviewerID, sheetID stri
 	}
 	if count != 1 {
 		item, readErr := db.OvertimeReviewSheet(ctx, reviewerID, sheetID)
-		if readErr == nil && item.Status == input.Status && item.ReviewedBy != nil && *item.ReviewedBy == reviewerID {
+		if readErr == nil && item.Version == input.Version+1 && item.ReviewerNote == input.ReviewerNote && item.Status == input.Status && item.ReviewedBy != nil && *item.ReviewedBy == reviewerID {
 			return item, nil
 		}
 		return model.OvertimeSheet{}, ErrOvertimeConflict

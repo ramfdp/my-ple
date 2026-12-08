@@ -51,6 +51,7 @@ type OvertimeSaveInput struct {
 }
 
 type OvertimeDecision struct {
+	Version      int    `json:"version"`
 	Status       string `json:"status"`
 	ReviewerNote string `json:"reviewerNote"`
 }

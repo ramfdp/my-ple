@@ -32,7 +32,7 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 	secureCookie := strings.EqualFold(os.Getenv("COOKIE_SECURE"), "true") || strings.EqualFold(os.Getenv("APP_ENV"), "production")
 	authCtrl := controller.NewAuthController(database, sessionTTL, secureCookie)
 	hub := realtime.NewHub(corsOrigin)
-	authCtrl.OnLogout = hub.CloseUser
+	authCtrl.OnLogout = hub.CloseSession
 	notifications := &notification.Service{DB: database, Hub: hub}
 	if database != nil && len(contexts) > 0 {
 		go notifications.Relay(contexts[0], os.Getenv("DATABASE_URL"))

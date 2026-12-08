@@ -4,8 +4,14 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
+	"errors"
+
 	"database/sql"
 	"encoding/base64"
+	"github.com/gorilla/websocket"
+	"my-ple-backend/middleware"
+	"my-ple-backend/model"
+	"my-ple-backend/realtime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -48,7 +54,8 @@ type pushTransport func(*http.Request) (*http.Response, error)
 
 func (f pushTransport) Do(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestDesktopDeliveryPostgres(t *testing.T) {
+func notificationTestDB(t *testing.T) (*db.Database, func(string, ...any)) {
+	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL required")
@@ -57,7 +64,7 @@ func TestDesktopDeliveryPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	t.Cleanup(func() { conn.Close() })
 	conn.SetMaxOpenConns(1)
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -67,12 +74,19 @@ func TestDesktopDeliveryPostgres(t *testing.T) {
 	}
 	schema := "desktop_" + strings.ReplaceAll(db.NewID(), "-", "")
 	exec("CREATE SCHEMA " + schema + "; SET search_path TO " + schema + ", public")
-	defer conn.Exec("DROP SCHEMA " + schema + " CASCADE")
+	t.Cleanup(func() { conn.Exec("DROP SCHEMA " + schema + " CASCADE") })
 	database := db.NewDatabase(conn)
 	ctx := context.Background()
 	if err := database.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
+	return database, exec
+}
+
+func TestDesktopDeliveryPostgres(t *testing.T) {
+	database, exec := notificationTestDB(t)
+	conn := database.Conn
+	ctx := context.Background()
 	actor, viewer, sid, pid := db.NewID(), db.NewID(), db.NewID(), db.NewID()
 	for _, id := range []string{actor, viewer} {
 		exec("INSERT INTO users(id,name,email,role_id,username,password_hash) SELECT $1::uuid,'test',$1::uuid::text||'@example.test',id,$1::uuid::text,'test' FROM roles WHERE name='Admin'", id)
@@ -186,5 +200,104 @@ func TestDesktopDeliveryPostgres(t *testing.T) {
 	var left int
 	if err := conn.QueryRow("SELECT count(*) FROM desktop_subscriptions").Scan(&left); err != nil || left != 0 {
 		t.Fatal("expired subscription retained", err)
+	}
+}
+
+func TestRevokedSocketAcrossReplicas(t *testing.T) {
+	database, exec := notificationTestDB(t)
+	ctx := context.Background()
+	user := db.NewID()
+	exec("INSERT INTO users(id,name,email,role_id,username,password_hash) SELECT $1,'viewer','viewer@example.test',id,'viewer','test' FROM roles WHERE name='Admin'", user)
+	for _, token := range []string{"first", "second", "third"} {
+		if err := database.CreateSession(ctx, user, middleware.HashToken(token), time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hub := realtime.NewHub("https://test.invalid")
+	svc := Service{DB: database, Hub: hub}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hub.ServeHTTP(database, w, r) }))
+	defer server.Close()
+	open := func(token string) *websocket.Conn {
+		h := http.Header{"Origin": {"https://test.invalid"}, "Cookie": {middleware.SessionCookie + "=" + token}}
+		c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	first, second, third := open("first"), open("second"), open("third")
+	// Ping/pong is handled by the server only after the session has been registered.
+	for _, c := range []*websocket.Conn{first, second, third} {
+		ack := false
+		c.SetPongHandler(func(string) error {
+			ack = true
+			hub.SendEvent([]string{user}, map[string]string{"event": "ready"})
+			return nil
+		})
+		c.SetReadDeadline(time.Now().Add(4 * time.Second))
+		if err := c.WriteMessage(websocket.PingMessage, nil); err != nil {
+			t.Fatal(err)
+		}
+		for !ack {
+			if _, _, err := c.ReadMessage(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	revoke := func(token string) {
+		if err := database.RevokeSession(ctx, middleware.HashToken(token)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revoke("first") // notification missed while listener was down
+	relayCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	defer func() { cancel(); <-stopped }()
+	go func() { defer close(stopped); svc.Relay(relayCtx, os.Getenv("TEST_DATABASE_URL")) }()
+	closed := func(c *websocket.Conn) {
+		c.SetReadDeadline(time.Now().Add(4 * time.Second))
+		for {
+			if _, _, err := c.ReadMessage(); err != nil {
+				if os.IsTimeout(err) {
+					t.Fatal("revoked socket remained open")
+				}
+				return
+			}
+		}
+	}
+	closed(first)
+	revoke("second") // live notification
+	closed(second)
+	hub.SendEvent([]string{user}, map[string]string{"event": "still-active"})
+	third.SetReadDeadline(time.Now().Add(time.Second))
+	for {
+		var msg map[string]string
+		if err := third.ReadJSON(&msg); err != nil {
+			t.Fatal(err)
+		}
+		if msg["event"] == "still-active" {
+			break
+		}
+	}
+}
+
+func TestOvertimeDecisionUsesReviewedVersion(t *testing.T) {
+	database, exec := notificationTestDB(t)
+	employee, reviewer, sheet := db.NewID(), db.NewID(), db.NewID()
+	for _, id := range []string{employee, reviewer} {
+		exec("INSERT INTO users(id,name,email,role_id,username,password_hash) SELECT $1::uuid,'test',$1::uuid::text||'@example.test',id,$1::uuid::text,'test' FROM roles WHERE name='Admin'", id)
+	}
+	exec("INSERT INTO overtime_sheets(id,user_id,period,status,version) VALUES($1,$2,'2026-12-01','SUBMITTED',5)", sheet, employee)
+	decision := model.OvertimeDecision{Version: 3, Status: "APPROVED"}
+	if _, err := database.DecideOvertime(context.Background(), reviewer, sheet, decision); !errors.Is(err, db.ErrOvertimeConflict) {
+		t.Fatalf("stale review: %v", err)
+	}
+	decision.Version = 5
+	for range 2 {
+		result, err := database.DecideOvertime(context.Background(), reviewer, sheet, decision)
+		if err != nil || result.Version != 6 || result.Status != "APPROVED" {
+			t.Fatalf("current review or retry: %+v %v", result, err)
+		}
 	}
 }
