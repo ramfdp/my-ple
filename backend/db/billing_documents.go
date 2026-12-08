@@ -12,87 +12,84 @@ func (db *Database) BillingStages(ctx context.Context) ([]model.BillingStage, er
 		return nil, err
 	}
 	defer tx.Rollback()
-	stages := []model.BillingStage{}
-	rows, err := tx.QueryContext(ctx, `SELECT id,job_id,name,period_label,notes,version,updated_at FROM billing_stages ORDER BY job_id,sort_order,id`)
+	rows, err := tx.QueryContext(ctx, `SELECT d.stage_id,d.milestone_id,d.id,d.name,d.status,d.updated_at
+        FROM billing_documents d LEFT JOIN billing_milestones m ON m.id=d.milestone_id
+        WHERE d.archived_at IS NULL AND m.archived_at IS NULL ORDER BY d.sort_order,d.id`)
 	if err != nil {
 		return nil, err
 	}
+	stageDocs := make(map[int][]model.BillingDocument)
+	milestoneDocs := make(map[int][]model.BillingDocument)
+	for rows.Next() {
+		var stageID, milestoneID sql.NullInt64
+		var d model.BillingDocument
+		if err := rows.Scan(&stageID, &milestoneID, &d.ID, &d.Name, &d.Status, &d.UpdatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if stageID.Valid {
+			id := int(stageID.Int64)
+			stageDocs[id] = append(stageDocs[id], d)
+		} else {
+			id := int(milestoneID.Int64)
+			milestoneDocs[id] = append(milestoneDocs[id], d)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	rows, err = tx.QueryContext(ctx, `SELECT stage_id,id,name,notes,updated_at FROM billing_milestones
+        WHERE archived_at IS NULL ORDER BY stage_id,sort_order,id`)
+	if err != nil {
+		return nil, err
+	}
+	milestones := make(map[int][]model.BillingMilestone)
+	for rows.Next() {
+		var stageID int
+		var m model.BillingMilestone
+		if err := rows.Scan(&stageID, &m.ID, &m.Name, &m.Notes, &m.UpdatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		m.Documents = milestoneDocs[m.ID]
+		if m.Documents == nil {
+			m.Documents = []model.BillingDocument{}
+		}
+		milestones[stageID] = append(milestones[stageID], m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	rows, err = tx.QueryContext(ctx, `SELECT id,job_id,name,period_label,notes,version,updated_at FROM billing_stages ORDER BY job_id,sort_order,id`)
+	if err != nil {
+		return nil, err
+	}
+	stages := []model.BillingStage{}
 	for rows.Next() {
 		var s model.BillingStage
-		if err = rows.Scan(&s.ID, &s.JobID, &s.Name, &s.PeriodLabel, &s.Notes, &s.Version, &s.UpdatedAt); err != nil {
+		if err := rows.Scan(&s.ID, &s.JobID, &s.Name, &s.PeriodLabel, &s.Notes, &s.Version, &s.UpdatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		s.Milestones = []model.BillingMilestone{}
-		s.Documents = []model.BillingDocument{}
-		stages = append(stages, s)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
-	}
-	for i := range stages {
-		s := &stages[i]
-		rows, err = tx.QueryContext(ctx, `SELECT id,name,status,updated_at FROM billing_documents WHERE stage_id=$1 AND archived_at IS NULL ORDER BY sort_order,id`, s.ID)
-		if err != nil {
-			return nil, err
+		s.Milestones = milestones[s.ID]
+		if s.Milestones == nil {
+			s.Milestones = []model.BillingMilestone{}
 		}
-		for rows.Next() {
-			var d model.BillingDocument
-			if err = rows.Scan(&d.ID, &d.Name, &d.Status, &d.UpdatedAt); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			s.Documents = append(s.Documents, d)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
-		rows, err = tx.QueryContext(ctx, `SELECT id,name,notes,updated_at FROM billing_milestones WHERE stage_id=$1 AND archived_at IS NULL ORDER BY sort_order,id`, s.ID)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var m model.BillingMilestone
-			if err = rows.Scan(&m.ID, &m.Name, &m.Notes, &m.UpdatedAt); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			m.Documents = []model.BillingDocument{}
-			s.Milestones = append(s.Milestones, m)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
-		for j := range s.Milestones {
-			m := &s.Milestones[j]
-			rows, err = tx.QueryContext(ctx, `SELECT id,name,status,updated_at FROM billing_documents WHERE milestone_id=$1 AND archived_at IS NULL ORDER BY sort_order,id`, m.ID)
-			if err != nil {
-				return nil, err
-			}
-			for rows.Next() {
-				var d model.BillingDocument
-				if err = rows.Scan(&d.ID, &d.Name, &d.Status, &d.UpdatedAt); err != nil {
-					rows.Close()
-					return nil, err
-				}
-				m.Documents = append(m.Documents, d)
-			}
-			err = rows.Err()
-			rows.Close()
-			if err != nil {
-				return nil, err
-			}
+		s.Documents = stageDocs[s.ID]
+		if s.Documents == nil {
+			s.Documents = []model.BillingDocument{}
 		}
 		s.Calculate()
+		stages = append(stages, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return stages, tx.Commit()
 }
+
 func lockBilling(ctx context.Context, tx *sql.Tx, id, version int) error {
 	var current int
 	if err := tx.QueryRowContext(ctx, `SELECT version FROM billing_stages WHERE id=$1 FOR UPDATE`, id).Scan(&current); err != nil {

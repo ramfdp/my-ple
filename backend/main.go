@@ -78,23 +78,25 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/health" {
-			status := "not configured"
-			if database != nil {
-				status = "configured"
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if database == nil || database.Conn == nil || database.Conn.PingContext(ctx) != nil {
+				controller.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable", "database": "unavailable"})
+				return
 			}
-			controller.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "database": status})
+			controller.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "database": "configured"})
 			return
 		}
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/uploads/") {
 			uploads.ServeHTTP(w, r)
 			return
 		}
-		if r.Method == http.MethodGet && r.URL.Path == "/ws/notifications" {
-			hub.ServeHTTP(database, w, r)
-			return
-		}
 		if database == nil {
 			controller.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Database belum dikonfigurasi."})
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/ws/notifications" {
+			hub.ServeHTTP(database, w, r)
 			return
 		}
 

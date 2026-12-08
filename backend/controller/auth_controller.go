@@ -159,7 +159,10 @@ func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
 func (c *AuthController) Logout(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(middleware.SessionCookie)
 	if err == nil {
-		_ = c.DB.RevokeSession(r.Context(), middleware.HashToken(cookie.Value))
+		if err := c.DB.RevokeSession(r.Context(), middleware.HashToken(cookie.Value)); err != nil {
+			WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Gagal keluar. Coba lagi."})
+			return
+		}
 		if current, ok := middleware.GetClaims(r.Context()); ok && c.OnLogout != nil {
 			c.OnLogout(current.ID)
 		}

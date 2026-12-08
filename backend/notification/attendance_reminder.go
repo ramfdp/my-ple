@@ -2,9 +2,12 @@ package notification
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log"
 	"my-ple-backend/db"
 	"my-ple-backend/email"
+	"my-ple-backend/model"
 	"time"
 )
 
@@ -27,6 +30,7 @@ func (s *AttendanceReminderService) Start(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()
+		s.checkAndSendReminders(ctx)
 
 		for {
 			select {
@@ -39,104 +43,74 @@ func (s *AttendanceReminderService) Start(ctx context.Context) {
 	}()
 }
 
-func (s *AttendanceReminderService) checkAndSendReminders(ctx context.Context) {
+func (s *AttendanceReminderService) now() time.Time {
 	now := time.Now()
 	if s.DB.Now != nil {
 		now = s.DB.Now()
 	}
-	location, _ := time.LoadLocation("Asia/Jakarta")
-	now = now.In(location)
+	location, _ := time.LoadLocation(model.ReportingTimezone)
+	return now.In(location)
+}
 
-	// Check if it's a weekday (Mon-Fri)
-	weekday := int(now.Weekday())
-	if weekday == 0 || weekday == 6 {
-		return // Skip Sunday & Saturday
-	}
+func reminderDue(now time.Time) bool {
+	return now.Weekday() != time.Saturday && now.Weekday() != time.Sunday && now.Hour() == 8 && now.Minute() >= 16
+}
 
-	// Check if it's between 08:16 and 08:17 WIB (1 minute window to avoid duplicate sends)
-	hour, minute := now.Hour(), now.Minute()
-	if hour != 8 || minute != 16 {
+func (s *AttendanceReminderService) checkAndSendReminders(ctx context.Context) {
+	now := s.now()
+	if !reminderDue(now) {
 		return
 	}
-
 	pushEnabled := DesktopPublicKey() != ""
-	if !pushEnabled && !email.Enabled() {
-		return
-	}
-	// Get users who haven't clocked in
-	users, err := s.DB.GetUsersNotClockInToday(ctx)
-	if err != nil {
-		log.Printf("attendance reminder: query users failed: %v", err)
-		return
-	}
 	if pushEnabled {
-		ids := make([]string, 0, len(users))
-		for _, user := range users {
-			ids = append(ids, user.ID)
-		}
-		_, err = s.DB.Conn.ExecContext(ctx, `WITH due AS (
+		users, err := s.DB.GetUsersNotClockInToday(ctx)
+		if err != nil {
+			log.Printf("attendance reminder: desktop recipients failed: %v", err)
+		} else {
+			ids := make([]string, 0, len(users))
+			for _, user := range users {
+				ids = append(ids, user.ID)
+			}
+			_, err = s.DB.Conn.ExecContext(ctx, `WITH due AS (
 				UPDATE desktop_subscriptions d SET last_reminder=$1::date FROM sessions s
 				WHERE d.session_id=s.id AND s.revoked_at IS NULL AND s.expires_at>now()
 				AND s.user_id=ANY($2::uuid[]) AND last_reminder IS DISTINCT FROM $1::date RETURNING d.id
 			) INSERT INTO desktop_deliveries(subscription_id,event_key,reminder_date)
 			SELECT id,'attendance-'||$1::date::text,$1::date FROM due`, now.Format("2006-01-02"), ids)
-		if err != nil {
-			log.Printf("attendance reminder: desktop enqueue failed: %v", err)
+			if err != nil {
+				log.Printf("attendance reminder: desktop enqueue failed: %v", err)
+			}
 		}
 	}
 	if !email.Enabled() {
 		return
 	}
 
-	// Check if reminder was already sent today
-	sent, err := s.DB.HasReminderBeenSentToday(ctx)
-	if err != nil {
-		log.Printf("attendance reminder: check sent status failed: %v", err)
-		return
-	}
-	if sent {
-		return // Already sent today
-	}
-
-	if len(users) == 0 {
-		log.Println("attendance reminder: no users need reminder")
-		// Still record that we checked, even if no one needs it
-		_ = s.DB.RecordReminderSent(ctx)
-		return
-	}
-
-	// Send reminders to all users
-	todayDate := now.Format("2006-01-02")
-	sentCount := 0
-	failedCount := 0
-
-	for _, user := range users {
-		// Validate email before sending
-		if !email.ValidAddress(user.Email) {
-			log.Printf("attendance reminder: invalid email for user %s (%s): %s", user.ID, user.Name, user.Email)
-			failedCount++
-			continue
+	date := now.Format("2006-01-02")
+	for ctx.Err() == nil && reminderDue(s.now()) {
+		user, err := s.DB.ClaimAttendanceEmail(ctx, date)
+		if errors.Is(err, sql.ErrNoRows) {
+			return
 		}
-
-		id := db.NewID()
-		err := s.SendEmail(ctx, user.Email, id, user.Name, todayDate)
 		if err != nil {
-			status, category := email.Failure(err)
-			log.Printf("attendance reminder: send failed for %s (%s) [%s]: %s", email.MaskAddress(user.Email), user.Name, status, category)
-			failedCount++
-		} else {
-			sentCount++
-			log.Printf("attendance reminder: sent to %s (%s)", email.MaskAddress(user.Email), user.Name)
+			log.Printf("attendance reminder: claim failed: %v", err)
+			return
+		}
+
+		status := "failed_permanent"
+		if email.ValidAddress(user.Email) {
+			status = "sent"
+			if err := s.SendEmail(ctx, user.Email, user.ID+"-"+date, user.Name, date); err != nil {
+				var category string
+				status, category = email.Failure(err)
+				log.Printf("attendance reminder: user=%s status=%s category=%s", user.ID, status, category)
+			}
+		}
+		if err := s.DB.FinishAttendanceEmail(ctx, date, user.ID, status); err != nil {
+			log.Printf("attendance reminder: record delivery failed: %v", err)
+			return
 		}
 	}
-
-	// Record that reminder was sent today
-	if err := s.DB.RecordReminderSent(ctx); err != nil {
-		log.Printf("attendance reminder: record sent failed: %v", err)
-		return
-	}
-
-	log.Printf("attendance reminder: sent=%d failed=%d total=%d", sentCount, failedCount, len(users))
 }
 
 // Stop gracefully stops the reminder service

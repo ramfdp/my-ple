@@ -12,7 +12,7 @@
  const widths = [24.6,49.2,51,50.4,110.4,81.6,63,45.6,45.6,45.6,45.6,66.6,58.8,61.2,95.4,323.4,57.6];
  
  function projectComplete(row:Draft|undefined){
-    return Boolean(row?.project.trim());
+    return Boolean(row?.project.trim() && row.description.trim());
  }
 
  function decimalTime(value:string|undefined){

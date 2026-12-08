@@ -39,9 +39,15 @@
 			: (index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
 		controls[next]?.focus();
 	}
+	let logoutFailed = $state(false);
 	async function logout(event: MouseEvent) {
 		event.preventDefault();
-		try { await api('/auth/logout', { method: 'POST' }); } finally { await detachDesktopPush(true).catch(() => {}); setAuthenticated(null); await goto('/'); }
+		logoutFailed = false;
+        try { await api('/auth/logout', { method: 'POST' }); }
+        catch { logoutFailed = true; return; }
+        await detachDesktopPush(true).catch(() => {});
+        setAuthenticated(null);
+        await goto('/');
 	}
 
 	let visibleNavItems = $derived([{key:'Dashboard',href:'/dashboard',icon:'dashboard'}, ...visibleFeatures(role)]);
@@ -156,6 +162,7 @@
 
 	<!-- Footer / Logout -->
 	<div class="sidebar-footer">
+        {#if logoutFailed}<p role="alert">{$translate('Gagal keluar. Coba lagi.')}</p>{/if}
 		<a href="/" class="logout-button" onclick={logout}>
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

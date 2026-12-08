@@ -16,3 +16,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS attendance_one_open_per_user ON attendance(use
 
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '' CHECK (char_length(notes) <= 4000);
 CREATE TABLE IF NOT EXISTS attendance_reminders_log (reminder_date DATE PRIMARY KEY, sent_at TIMESTAMPTZ NOT NULL);
+CREATE TABLE IF NOT EXISTS attendance_reminder_emails (
+ reminder_date DATE NOT NULL,
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ status TEXT NOT NULL CHECK (status IN ('sending','sent','failed','failed_permanent','uncertain')),
+ retry_at TIMESTAMPTZ,
+ PRIMARY KEY (reminder_date,user_id)
+);

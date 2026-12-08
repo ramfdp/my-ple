@@ -1,7 +1,9 @@
 package realtime
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -23,8 +25,12 @@ func NewHub(allowedOrigin string) *Hub {
 }
 
 func (h *Hub) ServeHTTP(database middleware.SessionStore, w http.ResponseWriter, r *http.Request) {
-	claims, expiresAt, ok := middleware.Authenticated(r, database)
-	if !ok {
+	claims, expiresAt, err := middleware.Authenticated(r, database)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "Layanan autentikasi tidak tersedia.", http.StatusServiceUnavailable)
+			return
+		}
 		http.Error(w, "Autentikasi diperlukan.", http.StatusUnauthorized)
 		return
 	}
@@ -78,39 +84,24 @@ func (h *Hub) Broadcast(notification model.Notification, excludeUserID string) {
 	if notification.Leave != nil || notification.EntityType == "leave_request" || notification.Workspace != nil || notification.Type == "workspace_task" || notification.Type == model.NotificationWorkItemAssigned {
 		return
 	}
-	// ponytail: serialize writes; use per-connection writers if notification throughput grows.
-	h.broadcastMu.Lock()
-	defer h.broadcastMu.Unlock()
-	payload, err := json.Marshal(model.NotificationEvent{Event: "notification.created", Notification: notification})
-	if err != nil {
-		return
-	}
 	h.mu.RLock()
-	targets := make(map[string][]*websocket.Conn)
-	for userID, connections := range h.connections {
-		if userID == excludeUserID {
-			continue
-		}
-		for conn := range connections {
-			targets[userID] = append(targets[userID], conn)
+	userIDs := make([]string, 0, len(h.connections))
+	for id := range h.connections {
+		if id != excludeUserID {
+			userIDs = append(userIDs, id)
 		}
 	}
 	h.mu.RUnlock()
-	for userID, connections := range targets {
-		for _, conn := range connections {
-			if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
-				h.remove(userID, conn)
-				_ = conn.Close()
-			}
-		}
-	}
+	h.SendEvent(userIDs, model.NotificationEvent{Event: "notification.created", Notification: notification})
 }
 
-// Private invalidations contain no request content; the subsequent API read enforces current access.
 func (h *Hub) SendEvent(userIDs []string, event any) {
 	h.broadcastMu.Lock()
 	defer h.broadcastMu.Unlock()
-	payload, _ := json.Marshal(event)
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
 	h.mu.RLock()
 	targets := []*websocket.Conn{}
 	for _, id := range userIDs {

@@ -1,4 +1,5 @@
 export const messages = {
+ "Gagal keluar. Coba lagi.": ["Gagal keluar. Coba lagi.", "Unable to log out. Try again."],
   "Coba lagi menonaktifkan notifikasi desktop": ["Coba lagi menonaktifkan notifikasi desktop", "Retry turning off desktop notifications"],
   "Memeriksa notifikasi desktop…": ["Memeriksa notifikasi desktop…", "Checking desktop notifications…"],
   "Nonaktifkan notifikasi desktop": ["Nonaktifkan notifikasi desktop", "Turn off desktop notifications"],

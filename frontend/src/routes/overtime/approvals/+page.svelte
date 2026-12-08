@@ -4,7 +4,7 @@
     import {subscribeChanges} from '$lib/realtime';
     import OvertimeSheetView from '$lib/components/OvertimeSheetView.svelte';
     import NotificationBell from '$lib/components/NotificationBell.svelte';
-    import {defaultOvertimePeriod,hours,overtimeStatuses,type OvertimeRosterItem,type OvertimeSheet} from '$lib/overtime';
+    import {defaultOvertimePeriod,watchOvertimePeriod,hours,overtimeStatuses,type OvertimeRosterItem,type OvertimeSheet} from '$lib/overtime';
     import '$lib/styles/workspace.css';
     import {locale,t as translate} from '$lib/i18n';
 
@@ -14,6 +14,7 @@
     let loading=$state(true),busy=$state(false),error=$state(''),notice=$state(''),reviewerNote=$state(''),offset=$state(0);
     let detailElement = $state<HTMLElement|null> (null);
 
+    let manualPeriod = false;
     const reviewerNoteDrafts = new Map<string,string>();
     function updateReviewerNote(value:string){
         reviewerNote = value;
@@ -46,7 +47,14 @@
 
         onMount(()=>{
             void load();
-            return subscribeChanges(['overtime.changed'],()=>load())
+            const stopChanges = subscribeChanges(['overtime.changed'],()=>load(true));
+            const stopPeriod = watchOvertimePeriod(current=>{
+                if(manualPeriod || selected || loading || busy || period === current) return;
+                period = current;
+                offset = 0;
+                void load();
+            });
+            return () => { stopPeriod(); stopChanges(); };
         });
 
         function scrollToDetail(){
@@ -111,7 +119,7 @@
         }
     }>
         <label>{$translate('Periode')}
-            <input type="month" bind:value={period} />
+            <input type="month" bind:value={period} onchange={()=>manualPeriod=true} />
         </label>
         <label>{$translate('Status')}
             <select bind:value={status}>
