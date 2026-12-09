@@ -72,6 +72,7 @@ export const messages = {
   "Data penagihan sudah berubah. Periksa status terbaru, lalu pilih kembali perubahan Anda.": ["Data penagihan sudah berubah. Periksa status terbaru, lalu pilih kembali perubahan Anda.", "Billing data has changed. Review the latest status, then select your change again."],
   "Dokumen Penagihan": ["Dokumen Penagihan","Billing Documents"],
   "Rekap kesiapan dokumen penagihan per pekerjaan.": ["Rekap kesiapan dokumen penagihan per pekerjaan.","Track billing document readiness by job."],
+ 'Buka menu administrasi keuangan proyek dan kantor.': ['Buka menu administrasi keuangan proyek dan kantor.', 'Open the finance menu for projects and the office.'],
   "Tambah tahap penagihan": ["Tambah tahap penagihan","Add billing stage"],
   "Akses penagihan ditolak.": ["Akses penagihan ditolak.","Billing access denied."],
   "Kesiapan tahap": ["Kesiapan tahap","Stage readiness"],

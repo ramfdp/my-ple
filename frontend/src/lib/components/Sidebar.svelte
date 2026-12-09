@@ -119,6 +119,7 @@
 			{@const active = isItemActive(item.href)}
 			<a
 				href={item.href}
+				data-sveltekit-preload-data={item.href === '/finance-app' ? 'off' : undefined}
 				class="nav-item"
 				class:active
 				onclick={() => (mobileOpen = false)}

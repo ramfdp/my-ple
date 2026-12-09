@@ -1,5 +1,6 @@
 import { canUseDocumentChecklist } from './document-checklist.ts';
 import { canUseBilling } from './billing-documents.ts';
+import { canUseFinance } from './finance-access.ts';
 export const features = [
  {key:'My Profile',href:'/my-profile',icon:'user',description:'Personal and employment information'},
  {key:'Absensi',href:'/attendance',icon:'calendar',description:'Catat kehadiran dan lihat riwayat kerja.'},
@@ -8,6 +9,7 @@ export const features = [
  {key:'Booking Zoom',href:'/booking-zoom',icon:'calendar',description:'Jadwalkan ruang rapat virtual Anda.'},
  {key:'Checklist Dokumen Pekerjaan',href:'/document-checklists',icon:'file',description:'Pantau dokumen dan kelengkapan tanda tangan setiap pekerjaan.'},
  {key:'Dokumen Penagihan',href:'/billing-documents',icon:'file',description:'Rekap kesiapan dokumen penagihan per pekerjaan.'},
+ {key:'Finance App',href:'/finance-app',icon:'file',description:'Buka menu administrasi keuangan proyek dan kantor.'},
  {key:'Evaluasi & Lesson Learned',href:'/lessons-learned',icon:'file',description:'Catat temuan dan pembelajaran setiap pekerjaan.'},
  {key:'Lembur',href:'/overtime',icon:'clock',description:'Isi dan ajukan lembar lembur bulanan.'},
  {key:'Izin & Cuti',href:'/leave',icon:'clock',description:'Ajukan izin atau cuti dan pantau status pengajuan Anda.'},
@@ -29,6 +31,7 @@ export function visibleFeatures(role = '') {
   if(item.href==='/document-checklists')return canUseDocumentChecklist(role);
   if(item.href==='/lessons-learned')return ['project engineer','admin','management'].includes(role);
   if(item.href==='/billing-documents')return canUseBilling(role);
+  if(item.href==='/finance-app')return canUseFinance(role);
   if(item.href==='/leave/approvals')return ['admin','management'].includes(role);
   if(item.href==='/overtime/approvals')return ['admin','finance'].includes(role);
   return !!role;
