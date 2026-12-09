@@ -11,5 +11,5 @@
 		"sourceMap": true,
 		"moduleResolution": "bundler"
 	},
-	"exclude": ["tests", "node_modules", ".svelte-kit"]
+	"exclude": ["tests", "node_modules"]
 }

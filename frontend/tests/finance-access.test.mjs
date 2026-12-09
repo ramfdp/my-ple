@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { after, before, test } from 'node:test';
+import { createServer as vite } from 'vite';
+
+let api, app, base;
+before(async () => {
+  const roles = { finance: 'Finance', lokal: 'Keuangan', admin: 'Admin', hr: 'HR', management: 'Management' };
+  api = createServer((req, res) => {
+    assert.equal(req.url, '/auth/me');
+    const token = /^my_ple_session=([a-z]+)$/.exec(req.headers.cookie ?? '')?.[1];
+    if (token === 'down') return res.writeHead(503).end();
+    const role = roles[token];
+    if (!role) return res.writeHead(401).end();
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ user: { role } }));
+  });
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+  process.env.FINANCE_AUTH_ORIGIN = `http://127.0.0.1:${api.address().port}`;
+  app = await vite({ server: { host: '127.0.0.1', port: 0, hmr: false } });
+  await app.listen();
+  base = `http://127.0.0.1:${app.httpServer.address().port}`;
+});
+after(async () => {
+  await app?.close();
+  if (api) await new Promise(resolve => api.close(resolve));
+  delete process.env.FINANCE_AUTH_ORIGIN;
+});
+const get = (path, token) => fetch(`${base}${path}`, {
+  redirect: 'manual', headers: token ? { cookie: `my_ple_session=${token}`, 'x-role': 'Finance' } : {}
+});
+for (const token of ['finance', 'lokal']) test(`${token} dapat membuka route`, async () => {
+  const response = await get('/finance-app', token);
+  assert.equal(response.status, 200);
+  // Root layout hides child markup on SSR until the browser hydrates its session.
+  assert.match(await response.text(), /Memeriksa sesi/);
+});
+for (const token of ['admin', 'hr', 'management']) test(`${token} ditolak meski header mengaku Finance`, async () => {
+  const response = await get('/finance-app', token);
+  assert.equal(response.status, 403);
+  assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+});
+for (const token of [undefined, 'expired']) test(`sesi ${token ?? 'kosong'} diarahkan ke login`, async () => {
+  const response = await get('/finance-app', token);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), '/');
+});
+test('gangguan autentikasi gagal tertutup', async () => {
+  assert.equal((await get('/finance-app', 'down')).status, 503);
+});
+
+for (const slug of ['dashboard-project', 'pengajuan-kas', 'pengeluaran-kas', 'inventaris-kantor', 'jurnal']) {
+  test(`${slug}: Finance dapat membuka halaman penanda`, async () => {
+    assert.equal((await get(`/finance-app/${slug}`, 'finance')).status, 200);
+  });
+  test(`${slug}: non-Finance ditolak lewat URL langsung`, async () => {
+    assert.equal((await get(`/finance-app/${slug}`, 'admin')).status, 403);
+  });
+}
+test('slug di luar katalog adalah 404 untuk Finance', async () => {
+  assert.equal((await get('/finance-app/bukan-menu', 'finance')).status, 404);
+});

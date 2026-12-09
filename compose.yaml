@@ -68,6 +68,7 @@ services:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
     environment:
       ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      FINANCE_AUTH_ORIGIN: http://nginx
     ports:
       - "127.0.0.1:${FRONTEND_HOST_PORT:-5173}:3000"
     depends_on:
