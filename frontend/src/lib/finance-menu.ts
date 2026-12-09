@@ -1,7 +1,7 @@
 export const financeMenu = [
-  { slug: 'dashboard-project', label: 'Dashboard Project', art: 'dashboard' },
-  { slug: 'pengajuan-kas', label: 'Pengajuan KAS', art: 'request' },
-  { slug: 'pengeluaran-kas', label: 'Pengeluaran KAS', art: 'spend' },
-  { slug: 'inventaris-kantor', label: 'Inventaris Kantor', art: 'inventory' },
-  { slug: 'jurnal', label: 'Jurnal', art: 'journal' }
+  { slug: 'dashboard-project', label: 'Dashboard Project' },
+  { slug: 'pengajuan-kas', label: 'Pengajuan KAS' },
+  { slug: 'pengeluaran-kas', label: 'Pengeluaran KAS' },
+  { slug: 'inventaris-kantor', label: 'Inventaris Kantor' },
+  { slug: 'jurnal', label: 'Jurnal' }
 ] as const;

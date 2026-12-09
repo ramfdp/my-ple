@@ -1,6 +1,6 @@
 <script lang="ts">
   import { financeMenu } from '$lib/finance-menu';
-  import FinanceArtwork from '$lib/components/FinanceArtwork.svelte';
+  import { asset } from '$app/paths';
 </script>
 
 <svelte:head><title>Finance App | MyHIS</title></svelte:head>
@@ -10,7 +10,7 @@
     {#each financeMenu as item (item.slug)}
       <li>
         <a class="finance-tile" href={`/finance-app/${item.slug}`} data-sveltekit-preload-data="off">
-          <div class="finance-art"><FinanceArtwork art={item.art} /></div>
+          <div class="finance-art"><img src={asset(`/finance-app/${item.slug}.webp`)} alt="" /></div>
           <span>{item.label}</span>
         </a>
       </li>
@@ -24,6 +24,7 @@
   .finance-tile:is(:hover, :focus-visible) { border-color: var(--his-primary); }
   .finance-tile:focus-visible { outline: 3px solid var(--his-primary); outline-offset: 3px; }
   .finance-art { aspect-ratio: 1; background: var(--his-surface); }
+  .finance-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .finance-tile span { display: block; padding: 12px 14px; font-weight: 700; }
   @media (max-width: 640px) { .finance-gallery { grid-template-columns: minmax(0, 1fr); } }
 </style>
