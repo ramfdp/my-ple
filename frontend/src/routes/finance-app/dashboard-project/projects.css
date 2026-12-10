@@ -1,0 +1,27 @@
+.project-page { padding-bottom: 6rem; overflow-wrap: anywhere; }
+.project-page header { margin: 1rem 0; }
+.project-tools, .project-grid, .project-panels { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+.project-tools { margin-bottom: 1.5rem; max-width: 42rem; }
+.project-page label, .project-page form { display: grid; gap: .45rem; }
+.project-page input, .project-page select { min-width: 0; width: 100%; box-sizing: border-box; padding: .65rem; border: 1px solid var(--his-border); border-radius: .45rem; background: white; color: inherit; }
+.project-grid { list-style: none; padding: 0; }
+.project-card, .project-panels details, .project-note { background: white; border: 1px solid var(--his-border); border-radius: .75rem; overflow: hidden; }
+.project-card { display: block; text-decoration: none; color: inherit; }
+.project-card:hover, .project-card:focus-visible { border-color: var(--his-primary); }
+.project-cover { aspect-ratio: 16/9; display: grid; place-items: center; background: #edf3f5; color: #466777; font-size: 2.5rem; }
+.project-cover img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.project-card strong, .project-note { display: block; padding: 1rem; }
+.project-page .project-add { position: fixed; right: max(1.5rem,env(safe-area-inset-right)); bottom: max(1.5rem,env(safe-area-inset-bottom)); width: 3.5rem; height: 3.5rem; border: 0; border-radius: 50%; background: var(--his-primary,#25485c); color: white; font-size: 2rem; cursor: pointer; }
+.project-page dialog { width: min(26rem,90vw); box-sizing: border-box; border: 0; border-radius: .9rem; padding: 1.5rem; color: inherit; margin: auto; }
+.project-page dialog::backdrop { background: #17293888; }
+.project-page form { gap: 1rem; }
+.project-actions { display: flex; justify-content: flex-end; gap: .75rem; }
+.project-page button:not(.project-add) { padding: .55rem .9rem; cursor: pointer; }
+.project-panels { align-items: start; grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr)); }
+.project-panels summary { cursor: pointer; padding: 1rem; font-weight: 700; }
+.project-panels .panel-body { padding: 1rem; background: #f6f8fa; }
+.project-panels small { font-weight: 650; color: #425c69; }
+@media (prefers-reduced-motion:no-preference) {
+  .project-page, .project-page dialog[open] { animation: project-appear .2s ease-out; }
+  @keyframes project-appear { from { opacity: 0; } to { opacity: 1; } }
+}

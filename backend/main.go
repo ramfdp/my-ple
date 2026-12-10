@@ -133,6 +133,10 @@ func protectedHandler(database *db.Database, authCtrl *controller.AuthController
 			controller.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "Autentikasi diperlukan."})
 			return
 		}
+		if r.URL.Path == "/finance/projects" || strings.HasPrefix(r.URL.Path, "/finance/projects/") {
+			controller.FinanceProjects(database, w, r, current.RoleName)
+			return
+		}
 		if r.URL.Path == "/feedback" {
 			feedback.ServeHTTP(w, r)
 			return
