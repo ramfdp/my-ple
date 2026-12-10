@@ -122,7 +122,7 @@ func TestPostgresCash(t *testing.T) {
 	}
 	path := fmt.Sprintf("%s/%d/attachment", financeCash, row.ID)
 	for _, path := range []string{financeCash, path} {
-		if get("", path).Code != 401 || get("Admin", path).Code != 403 {
+		if get("", path).Code != 401 || get("HR", path).Code != 403 || get("Admin", path).Code != 200 {
 			t.Fatal(path)
 		}
 	}

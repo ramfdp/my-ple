@@ -25,6 +25,6 @@ export const load: LayoutServerLoad = async ({ cookies, setHeaders, url }) => {
   if (!response.ok) error(503, 'Layanan autentikasi tidak tersedia.');
 
   const profile = await response.json().catch(() => null);
-  if (!canUseFinance(profile?.user?.role)) error(403, 'Finance App hanya untuk tim keuangan.');
+  if (!canUseFinance(profile?.user?.role)) error(403, 'Finance App hanya untuk admin dan tim keuangan.');
   return {};
 };

@@ -20,7 +20,15 @@ func TestFinanceProjectRouteAccess(t *testing.T) {
 	for _, tc := range []struct {
 		role, method, path string
 		status             int
-	}{{"", "GET", "/finance/projects", 401}, {"Admin", "POST", "/finance/projects", 403}, {"Management", "GET", "/finance/projects/1", 403}, {"Finance", "POST", "/finance/projects", 400}, {"keuangan", "GET", "/finance/projects/no", 400}} {
+	}{
+		{"", "GET", "/finance/projects", 401},
+		{"Admin", "POST", "/finance/projects", 400},
+		{"Management", "GET", "/finance/projects/1", 403},
+		{"Finance", "POST", "/finance/projects", 400},
+		{"keuangan", "GET", "/finance/projects/no", 400},
+		{"Admin", "GET", "/finance/cash-requests/invalid/attachment", 404},
+		{"HR", "GET", "/finance/cash-requests/invalid/attachment", 403},
+	} {
 		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"name":" "}`))
 		if tc.role != "" {
 			r.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: "test"})

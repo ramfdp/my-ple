@@ -59,14 +59,19 @@ type financeProjectStore interface {
 	GetFinanceProject(context.Context, int64) (db.FinanceProject, error)
 }
 
-func isFinance(role string) bool {
-	return strings.EqualFold(role, "finance") || strings.EqualFold(role, "keuangan")
+func canUseFinance(role string) bool {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case "finance", "keuangan", "admin":
+		return true
+	default:
+		return false
+	}
 }
 
 func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.Request, role string) {
 	fail := func(code int, msg string) { WriteJSON(w, code, map[string]string{"error": msg}) }
 	w.Header().Set("Cache-Control", "no-store")
-	if !isFinance(role) {
+	if !canUseFinance(role) {
 		fail(403, "Akses ditolak.")
 		return
 	}

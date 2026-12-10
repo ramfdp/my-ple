@@ -175,7 +175,7 @@ func parseCash(m *multipart.Reader) (c db.CashRequest, data []byte, typ string, 
 }
 func FinanceCashRequests(database *db.Database, w http.ResponseWriter, r *http.Request, role string) {
 	w.Header().Set("Cache-Control", "no-store")
-	if !isFinance(role) {
+	if !canUseFinance(role) {
 		cashError(w, 403)
 		return
 	}

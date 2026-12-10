@@ -28,13 +28,13 @@ after(async () => {
 const get = (path, token) => fetch(`${base}${path}`, {
   redirect: 'manual', headers: token ? { cookie: `my_ple_session=${token}`, 'x-role': 'Finance' } : {}
 });
-for (const token of ['finance', 'lokal']) test(`${token} dapat membuka route`, async () => {
+for (const token of ['finance', 'lokal', 'admin']) test(`${token} dapat membuka route`, async () => {
   const response = await get('/finance-app', token);
   assert.equal(response.status, 200);
   // Root layout hides child markup on SSR until the browser hydrates its session.
   assert.match(await response.text(), /Memeriksa sesi/);
 });
-for (const token of ['admin', 'hr', 'management']) test(`${token} ditolak meski header mengaku Finance`, async () => {
+for (const token of ['hr', 'management']) test(`${token} ditolak meski header mengaku Finance`, async () => {
   const response = await get('/finance-app', token);
   assert.equal(response.status, 403);
   assert.match(response.headers.get('cache-control') ?? '', /no-store/);
@@ -57,11 +57,12 @@ test('gangguan autentikasi gagal tertutup', async () => {
 });
 
 for (const slug of ['dashboard-project', 'pengajuan-kas', 'pengeluaran-kas', 'inventaris-kantor', 'jurnal']) {
-  test(`${slug}: Finance dapat membuka halaman penanda`, async () => {
+  test(`${slug}: Finance dan Admin dapat membuka halaman`, async () => {
     assert.equal((await get(`/finance-app/${slug}`, 'finance')).status, 200);
+    assert.equal((await get(`/finance-app/${slug}`, 'admin')).status, 200);
   });
-  test(`${slug}: non-Finance ditolak lewat URL langsung`, async () => {
-    assert.equal((await get(`/finance-app/${slug}`, 'admin')).status, 403);
+  test(`${slug}: HR ditolak lewat URL langsung`, async () => {
+    assert.equal((await get(`/finance-app/${slug}`, 'hr')).status, 403);
   });
 }
 test('slug di luar katalog adalah 404 untuk Finance', async () => {
