@@ -1,3 +1,4 @@
+import { PUBLIC_CASH_FORM } from './cash-requests';
 import { errorMessages } from './messages';
 import { setLanguage, hasMessage } from './i18n';
 import { get, writable } from 'svelte/store';
@@ -61,7 +62,7 @@ export class APIError extends Error {
 async function checked(response: Response, fallback: string) {
 	if (response.status === 401) {
 		setAuthenticated(null);
-		if (typeof window !== 'undefined' && location.pathname !== '/') location.assign('/');
+		if (typeof window !== 'undefined' && location.pathname !== '/' && location.pathname !== PUBLIC_CASH_FORM) location.assign('/');
 	}
 	if (!response.ok) { const data=await response.json().catch(()=>({})); throw new APIError((Object.hasOwn(errorMessages,data.messageCode) ? errorMessages[data.messageCode] : undefined) || (hasMessage(data.error) ? data.error : hasMessage(fallback) ? fallback : 'Terjadi kesalahan. Coba lagi.'),response.status,data); }
 	return response;
@@ -82,9 +83,9 @@ export async function upload<T>(path: string, body: FormData): Promise<T> {
 	return response.json();
 }
 
-export async function download(path: string): Promise<void> {
+export async function download(path: string, fallbackName = 'Weekly_Report.pdf'): Promise<void> {
 	const response = await checked(await fetchResponse(`${apiUrl}${path}`, { credentials: 'include' }), 'Download failed.');
-	const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'Weekly_Report.pdf';
+	const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
 	const url = URL.createObjectURL(await response.blob());
 	const link = document.createElement('a');
 	link.href = url;

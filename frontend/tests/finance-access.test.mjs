@@ -44,6 +44,14 @@ for (const token of [undefined, 'expired']) test(`sesi ${token ?? 'kosong'} diar
   assert.equal(response.status, 303);
   assert.equal(response.headers.get('location'), '/');
 });
+test('public guest form renders on SSR without the session gate', async () => {
+  const response = await get('/form/pengajuan-kas');
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /name="picId"/);
+  assert.doesNotMatch(html, /Memeriksa sesi|class="feature-shell"/);
+  assert.equal((await get('/finance-app/pengajuan-kas')).status, 303);
+});
 test('gangguan autentikasi gagal tertutup', async () => {
   assert.equal((await get('/finance-app', 'down')).status, 503);
 });

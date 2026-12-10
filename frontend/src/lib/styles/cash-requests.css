@@ -1,0 +1,23 @@
+.cash {padding:var(--his-page-padding); color:var(--his-text);}
+.public-cash {min-height:100dvh; background:linear-gradient(145deg,#e5f5ec,#f8faf8 70%);}
+.cash-card {position:relative; isolation:isolate; max-width:54rem; margin:auto; padding:clamp(1.1rem,4vw,3rem); border:1px solid var(--his-border); border-top:5px solid var(--his-primary); border-radius:18px; background:white; box-shadow:0 8px 32px #00391b0d;}
+.cash-card::before {content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.055;background:url('/logo%20MyHIS%20terbaru.jpeg') center / min(70%,30rem) auto no-repeat;}
+.cash-kicker {font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--his-primary-dark);}
+.cash h1 {margin:.35em 0;font-size:clamp(1.8rem,4vw,2.6rem);}
+.cash-grid {border:0; padding:0; margin:1.5rem 0; min-width:0; display:grid;gap:1rem;grid-template-columns:1fr 1fr;}
+.cash .wide {grid-column:1/-1;}
+.cash label {display:block;font-weight:600;min-width:0;}
+.cash label span,.cash [role=alert] {color:var(--his-danger);}
+.cash label small {display:block;font-weight:400;color:var(--his-muted);}
+.cash input,.cash textarea {display:block;width:100%;padding:.72rem;margin-top:.3rem;border:1px solid #abb9af;border-radius:8px;background:white;font-size:1rem;}
+.cash input:disabled {background:#f2f5f2;color:var(--his-muted);}
+.cash footer {text-align:right;}
+.cash .cash-primary {color:white;background:var(--his-primary);border-color:var(--his-primary);}
+.cash-bar {display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap;}
+.cash details {padding:.85rem 0;border-top:1px solid var(--his-border);}
+.cash summary {cursor:pointer;min-height:44px;}
+.cash dl {display:grid;grid-template-columns:auto 1fr;gap:.55rem 1rem;}
+.cash dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;}
+.cash dt {color:var(--his-muted);}
+.cash .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+@media(max-width:600px){.cash-grid {grid-template-columns:1fr;}.cash input,.cash textarea {font-size:16px;}.cash dl {grid-template-columns:1fr;}.cash dd {margin-bottom:.5rem;}}

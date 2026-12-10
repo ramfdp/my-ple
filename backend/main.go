@@ -38,6 +38,7 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 		go notifications.Relay(contexts[0], os.Getenv("DATABASE_URL"))
 	}
 	protected := middleware.RequireAuth(database, changeEvents(protectedHandler(database, authCtrl, notifications), notifications))
+	publicCash := controller.PublicCashRequests(database)
 	var aiSnapshot http.Handler
 	var aiImport http.Handler
 	if database != nil {
@@ -101,6 +102,9 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 		}
 
 		switch {
+		case r.URL.Path == "/public/cash-requests":
+			publicCash.ServeHTTP(w, r)
+			return
 		case r.Method == http.MethodPost && r.URL.Path == "/auth/login":
 			authCtrl.Login(w, r)
 			return
@@ -131,6 +135,10 @@ func protectedHandler(database *db.Database, authCtrl *controller.AuthController
 		current, ok := middleware.GetClaims(r.Context())
 		if !ok {
 			controller.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "Autentikasi diperlukan."})
+			return
+		}
+		if r.URL.Path == "/finance/cash-requests" || strings.HasPrefix(r.URL.Path, "/finance/cash-requests/") {
+			controller.FinanceCashRequests(database, w, r, current.RoleName)
 			return
 		}
 		if r.URL.Path == "/finance/projects" || strings.HasPrefix(r.URL.Path, "/finance/projects/") {
