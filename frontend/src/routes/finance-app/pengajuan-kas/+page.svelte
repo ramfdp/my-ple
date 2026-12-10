@@ -1,39 +1,129 @@
 <script lang="ts">
- import { onMount } from 'svelte';
+ import { onMount, tick } from 'svelte';
  import { api, download } from '$lib/api';
- import { PUBLIC_CASH_FORM, type CashRequest } from '$lib/cash-requests';
- import '$lib/styles/cash-requests.css';
- let rows=$state<CashRequest[]>([]), search=$state(''), loading=$state(true), error=$state(''), message=$state(''), manual=$state('');
- let filtered=$derived(rows.filter(row => [row.picId,row.item,row.date,row.month,row.sequence,row.amount,row.description].join(' ').toLowerCase().includes(search.trim().toLowerCase())));
- const currency=new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:2});
- async function load() {
-   error=''; loading=true;
-   try { rows=(await api<{requests:CashRequest[]}>('/finance/cash-requests',{cache:'no-store'})).requests; }
-   catch { rows=[]; error='Pengajuan tidak dapat dimuat. Periksa akses atau coba lagi.'; }
-   finally { loading=false; }
+ import { PUBLIC_CASH_FORM, formatInboxAmount, inboxColumns, matchesCashRequest, type CashRequest, type InboxFilter } from '$lib/cash-requests';
+ import './inbox.css';
+
+ const endpoint = '/finance/cash-requests';
+ const filterFields = [['picId','PIC ID','text'],['date','Tanggal','date'],['sequence','Pengajuan Ke-','numeric'],['month','Bulan','select'],['item','Item Kebutuhan','select'],['description','Keterangan','text'],['amount','Nominal','decimal'],['attachment','Lampiran','select']] as const;
+ let rows = $state<CashRequest[]>([]), search = $state(''), loading = $state(true), error = $state(''), message = $state(''), manual = $state('');
+ let filters = $state<InboxFilter>({}), draft = $state<InboxFilter>({});
+ let selecting = $state(false), selected = $state<number[]>([]), opened = $state<number>();
+ let dialog: HTMLDialogElement;
+ let detailTitle = $state<HTMLHeadingElement>();
+ let filtered = $derived(rows.filter(row => matchesCashRequest(row, search, filters)));
+ let index = $derived(filtered.findIndex(row => row.id === opened));
+ let detail = $derived(filtered[index]);
+ let filterCount = $derived(Object.values(filters).filter(value => value?.trim()).length);
+
+ async function load(signal?: AbortSignal) {
+   error = ''; loading = true;
+   try {
+     const result = await api<{requests:CashRequest[]}>(endpoint, {cache:'no-store', signal});
+     if (!signal?.aborted) rows = result.requests;
+   } catch {
+     if (!signal?.aborted) { rows = []; error = 'Pengajuan tidak dapat dimuat. Periksa akses atau coba lagi.'; }
+   } finally { if (!signal?.aborted) loading = false; }
  }
- onMount(() => {void load();});
+ onMount(() => {const controller = new AbortController(); void load(controller.signal); return () => controller.abort();});
  async function copy() {
-  const link=new URL(PUBLIC_CASH_FORM,location.origin).href;
-  manual=''; message='';
-  try {await navigator.clipboard.writeText(link); message='Link formulir disalin.';}
-  catch {manual=link; message='Salin link secara manual.';}
+   const link = new URL(PUBLIC_CASH_FORM, location.origin).href;
+   manual = ''; message = '';
+   try { await navigator.clipboard.writeText(link); message = 'Link formulir disalin.'; }
+   catch { manual = link; message = 'Salin link secara manual.'; }
  }
  async function attachment(id:number) {
-  try {await download(`/finance/cash-requests/${encodeURIComponent(id)}/attachment`, 'Lampiran');}
-  catch {message='Lampiran tidak dapat diunduh. Periksa akses Anda.';}
+   message = '';
+   try { await download(`${endpoint}/${encodeURIComponent(id)}/attachment`, 'Lampiran'); }
+   catch { message = 'Lampiran tidak dapat diunduh. Periksa akses Anda.'; }
+ }
+ function clearSelection() { opened = undefined; selected = []; }
+ function toggleSelection() { selecting = !selecting; clearSelection(); }
+ function pick(id:number) { selected = selected.includes(id) ? selected.filter(other => other !== id) : [...selected, id]; }
+ async function show(id:number) { opened = id; await tick(); detailTitle?.focus({preventScroll:true}); }
+ async function close() {
+   const id = opened; opened = undefined; await tick();
+   document.getElementById(`cash-row-${id}`)?.focus({preventScroll:true});
+ }
+ function openFilter() { draft = {...filters}; dialog.showModal(); }
+ function apply(event:SubmitEvent) { event.preventDefault(); filters = {...draft}; clearSelection(); dialog.close(); }
+ function detailFields(row: CashRequest) {
+   return [['PIC ID',row.picId],['Nama PIC','—'],['Nama Project','—'],['Tanggal',row.date],['Pengajuan Ke-',String(row.sequence)],['Bulan',row.month],['Item Kebutuhan',row.item],['Keterangan',row.description || '—'],['Nominal',formatInboxAmount(row.amount)]];
  }
 </script>
+
 <svelte:head><title>Pengajuan KAS · Finance MyHIS</title></svelte:head>
-<main class="cash cash-inbox"><article class="cash-card"><header class="cash-bar"><div><span class="cash-kicker">Finance / Kotak masuk</span><h1>Pengajuan KAS</h1></div>
- <button class="cash-primary" onclick={copy}>salin link pengajuan form</button></header>
- <p role="status">{message}</p>
- {#if manual}<label>Link formulir<input readonly value={manual} onfocus={e=>e.currentTarget.select()} /></label>{/if}
- <p>PIC ID diisi sendiri oleh pengaju dan belum diverifikasi.</p>
- <label>Cari pengajuan<input type="search" placeholder="PIC ID, tanggal, item, atau keterangan" bind:value={search} /></label>
- {#if loading}<p role="status">Memuat pengajuan…</p>{:else if error}<p role="alert">{error}</p><button onclick={load}>Coba lagi</button>
- {:else}<p role="status">{filtered.length} ditampilkan · {rows.length} total</p>
- {#each filtered as row (row.id)}<details><summary><strong>{row.item}</strong> · {currency.format(Number(row.amount))}<br/><small>PIC ID: {row.picId} · {row.date}</small></summary>
- <dl><dt>PIC ID (diisi pengaju)</dt><dd>{row.picId}</dd><dt>Tanggal</dt><dd>{row.date}</dd><dt>Pengajuan Ke-</dt><dd>{row.sequence}</dd><dt>Bulan</dt><dd>{row.month}</dd><dt>Item Kebutuhan</dt><dd>{row.item}</dd><dt>Keterangan</dt><dd>{row.description || '—'}</dd><dt>Nominal</dt><dd>{currency.format(Number(row.amount))}</dd><dt>Lampiran</dt><dd>{#if row.hasAttachment}<button onclick={()=>attachment(row.id)}>Unduh lampiran</button>{:else}Tidak ada{/if}</dd></dl></details>
- {:else}<p>{rows.length?'Tidak ada pengajuan yang cocok.':'Belum ada pengajuan.'}</p>{/each}{/if}
-</article></main>
+<main class="cash-table-inbox" data-sveltekit-preload-data="off">
+ <div class="inbox-top">
+   <label class="inbox-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg><input type="search" aria-label="Search Pengajuan KAS" placeholder="Search Pengajuan KAS" bind:value={search} oninput={clearSelection} /></label>
+   <button type="button" onclick={copy}>salin link pengajuan form</button>
+ </div>
+ {#if message}<p role="status" class="inbox-note">{message}</p>{/if}
+ {#if manual}<label class="inbox-note">Link formulir <input readonly value={manual} onfocus={event => event.currentTarget.select()} /></label>{/if}
+ <div class="inbox-surface" class:with-detail={Boolean(detail)}>
+  <section class="inbox-list" aria-labelledby="inbox-title">
+   <header class="inbox-toolbar">
+    <div class="inbox-actions"><a href="/finance-app">Finance App</a><span aria-hidden="true">›</span><h1 id="inbox-title">Pengajuan KAS</h1></div>
+    <div class="inbox-actions">
+     <a class="inbox-primary" href={PUBLIC_CASH_FORM} target="_blank" rel="noopener"><span aria-hidden="true">＋</span> Add</a>
+     <button type="button" class="inbox-icon" class:active={filterCount > 0} aria-label="Filter" aria-haspopup="dialog" title="Filter" onclick={openFilter}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount}<small>{filterCount}</small>{/if}</button>
+     <button type="button" class="inbox-icon" class:active={selecting} aria-label={selecting ? 'Cancel Selection' : 'Select Items'} aria-pressed={selecting} title={selecting ? 'Cancel Selection' : 'Select Items'} onclick={toggleSelection}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d={selecting ? 'm8 8 8 8m0-8-8 8' : 'm8 12 3 3 5-6'}/></svg></button>
+    </div>
+   </header>
+   {#if selecting}<p role="status" class="inbox-note">{selected.length} dipilih</p>{/if}
+   {#if error}<div class="inbox-note"><p role="alert">{error}</p><button type="button" onclick={() => load()}>Coba lagi</button></div>{/if}
+   <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard access to the scroll container) -->
+   <div class="inbox-scroll" role="region" aria-label="Tabel pengajuan, dapat digulir" tabindex="0">
+    <table aria-label="Pengajuan KAS" aria-busy={loading}>
+     <colgroup>{#if selecting}<col class="inbox-narrow" />{/if}{#each inboxColumns as {key} (key)}<col class={'inbox-column-' + key} />{/each}<col class="inbox-narrow" /></colgroup>
+     <thead><tr>{#if selecting}<th scope="col"><span class="inbox-sr">Pilih</span></th>{/if}{#each inboxColumns as {key,label} (key)}<th scope="col">{label}</th>{/each}<th scope="col"><span class="inbox-sr">Aksi lampiran</span></th></tr></thead>
+     <tbody>
+      {#each filtered as row (row.id)}
+       <tr class:is-open={opened === row.id || selected.includes(row.id)}>
+        {#if selecting}<td class="inbox-control"><input type="checkbox" checked={selected.includes(row.id)} aria-label={`Pilih pengajuan ${row.id}`} onchange={() => pick(row.id)} /></td>{/if}
+        <td><span title="Belum terhubung ke proyek">—</span>{#if !selecting}<button type="button" class="inbox-hit" id={`cash-row-${row.id}`} aria-label={`Lihat detail pengajuan ${row.id}`} aria-expanded={opened === row.id} onclick={() => show(row.id)}></button>{/if}</td>
+        <td>{row.month}</td><td>{row.sequence}</td><td>{row.item}</td><td>{formatInboxAmount(row.amount)}</td><td>{row.description || '—'}</td>
+        <td class="inbox-control">{#if row.hasAttachment}<button type="button" class="inbox-icon" title="Open File (Lampiran)" aria-label={`Open File (Lampiran) ${row.id}`} onclick={() => attachment(row.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13.5 14 7.5a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8"/></svg></button>{/if}</td>
+       </tr>
+      {:else}
+       {#if !error}<tr><td class="inbox-empty" colspan={inboxColumns.length + (selecting ? 2 : 1)}><span role="status">{loading ? 'Memuat pengajuan…' : 'No items'}</span></td></tr>{/if}
+      {/each}
+     </tbody>
+    </table>
+   </div>
+  </section>
+  {#if detail}
+   <aside class="inbox-detail" aria-labelledby="inbox-detail-title">
+    <header class="inbox-toolbar"><h2 id="inbox-detail-title" tabindex="-1" bind:this={detailTitle}>{detail.picId || 'Detail pengajuan'}</h2>
+     <div class="inbox-actions">
+      <button type="button" class="inbox-icon" aria-label="Prev" disabled={index <= 0} onclick={() => opened = filtered[index-1]?.id}>‹</button>
+      <button type="button" class="inbox-icon" aria-label="Next" disabled={index >= filtered.length-1} onclick={() => opened = filtered[index+1]?.id}>›</button>
+      <button type="button" class="inbox-icon" aria-label="Close" onclick={close}>×</button>
+     </div>
+    </header>
+    <div class="inbox-detail-body">
+     <dl>{#each detailFields(detail) as [label,value] (label)}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}
+      <div><dt>Lampiran</dt><dd>{#if detail.hasAttachment}<button type="button" onclick={() => detail && attachment(detail.id)}>Open File (Lampiran)</button>{:else}—{/if}</dd></div>
+     </dl>
+     <p>PIC ID diisi sendiri oleh pengaju dan belum diverifikasi.</p>
+    </div>
+   </aside>
+  {/if}
+ </div>
+ <dialog bind:this={dialog} aria-labelledby="inbox-filter-title">
+  <form onsubmit={apply}>
+   <header class="inbox-toolbar"><h2 id="inbox-filter-title">Filter</h2><button type="button" class="inbox-icon" aria-label="Tutup filter" onclick={() => dialog.close()}>×</button></header>
+   <div class="inbox-fields">
+    {#each filterFields as [key,label,kind] (key)}
+     <label>{label}
+      {#if kind === 'select'}<select bind:value={draft[key]}><option value="">Semua</option>
+       {#if key === 'attachment'}<option value="yes">Ada lampiran</option><option value="no">Tanpa lampiran</option>
+       {:else if key === 'month' || key === 'item'}{#each [...new Set(rows.map(row => row[key]))].sort() as value (value)}<option value={value}>{value}</option>{/each}{/if}
+      </select>{:else}<input type={kind === 'date' ? 'date' : 'text'} inputmode={kind === 'decimal' || kind === 'numeric' ? kind : undefined} placeholder={key === 'amount' ? 'Rp1,234.50 atau 1234.50' : undefined} pattern={key === 'amount' ? '[ ]*(?:[Rr][Pp][ ]*)?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:[.][0-9]{1,2})?[ ]*' : undefined} bind:value={draft[key]} />{/if}
+     </label>
+    {/each}
+   </div>
+   <footer class="inbox-toolbar"><button type="button" onclick={() => draft = {}}>Clear</button><button class="inbox-primary" type="submit">Done</button></footer>
+  </form>
+ </dialog>
+</main>

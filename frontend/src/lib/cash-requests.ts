@@ -1,4 +1,10 @@
 export const PUBLIC_CASH_FORM = '/form/pengajuan-kas';
+export const inboxColumns = [
+ { key:'project', label:'Nama Project' }, { key:'month', label:'Bulan' },
+ { key:'sequence', label:'Pengajuan Ke-' }, { key:'item', label:'Item Kebutuhan' },
+ { key:'amount', label:'Nominal' }, { key:'description', label:'Keterangan' }
+] as const;
+export type InboxFilter = Partial<Record<'picId'|'date'|'sequence'|'month'|'item'|'description'|'amount'|'attachment', string>>;
 export const items = ["ATK", "APD", "BBM", "DAPUR", "AIR, LISTRIK, INTERNET, TELEPON", "U. PIKET", "KONSUMSI RAPAT", "KEB. RT", "PERBAIKAN & PEMELIHARAAN KENDARAAN", "KEBERSIHAN", "LEMBUR", "LAIN-LAIN"];
 export interface CashRequest {
  id:number; picId:string; date:string; sequence:number; item:string; description:string;
@@ -7,6 +13,23 @@ export interface CashRequest {
 export function monthFor(date:string) {
  const month = Number(date.slice(5,7));
  return month >= 1 && month <= 12 ? new Intl.DateTimeFormat('en', {month:'long',timeZone:'UTC'}).format(Date.UTC(2000, month-1, 1)) : '';
+}
+const inboxNumber = new Intl.NumberFormat('en-US');
+export function formatInboxAmount(value:string) {
+ if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return '—';
+ const [whole, fraction=''] = value.split('.');
+ return `Rp${inboxNumber.format(BigInt(whole))}.${fraction.padEnd(2,'0')}`;
+}
+export function matchesCashRequest(row:CashRequest, search:string, filter:InboxFilter) {
+ const contains = (value:string, term:string) => value.toLowerCase().includes(term.trim().toLowerCase());
+ const amount = filter.amount?.trim().replace(/^rp\s*/i,'') ?? '';
+ const validAmount = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amount);
+ return contains([row.picId,row.item,row.date,row.month,row.sequence,row.amount,formatInboxAmount(row.amount),row.description].join(' '), search)
+  && (!filter.picId || contains(row.picId,filter.picId)) && (!filter.date || filter.date === row.date)
+  && (!filter.sequence || Number(filter.sequence) === row.sequence) && (!filter.month || filter.month === row.month)
+  && (!filter.item || filter.item === row.item) && (!filter.description || contains(row.description,filter.description))
+  && (!filter.amount?.trim() || (validAmount && formatInboxAmount(amount.replaceAll(',','')) === formatInboxAmount(row.amount)))
+  && (!filter.attachment || row.hasAttachment === (filter.attachment === 'yes'));
 }
 export function validationError({ item, amount, attachment }: {item:string;amount:string;attachment?:Pick<File,'type'|'size'>}) {
  if (!items.includes(item)) return 'Pilih Item Kebutuhan dari daftar.';
