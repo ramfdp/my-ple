@@ -57,6 +57,8 @@ type financeProjectStore interface {
 	ListFinanceProjects(context.Context) ([]db.FinanceProject, error)
 	CreateFinanceProject(context.Context, string, string) (db.FinanceProject, error)
 	GetFinanceProject(context.Context, int64) (db.FinanceProject, error)
+	UpdateFinanceProject(context.Context, int64, string, *string) (db.FinanceProject, error)
+	DeleteFinanceProject(context.Context, int64) error
 }
 
 func canUseFinance(role string) bool {
@@ -66,6 +68,30 @@ func canUseFinance(role string) bool {
 	default:
 		return false
 	}
+}
+
+func readFinanceProject(w http.ResponseWriter, r *http.Request) (name string, image *string, message string) {
+	var in struct {
+		Name  string          `json:"name"`
+		Image json.RawMessage `json:"image"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 384<<10))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
+		return "", nil, "JSON proyek tidak valid."
+	}
+	name = strings.TrimSpace(in.Name)
+	if name == "" || utf8.RuneCountInString(name) > 120 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return "", nil, "Nama proyek tidak valid."
+	}
+	if in.Image != nil {
+		var value string
+		if string(in.Image) == "null" || json.Unmarshal(in.Image, &value) != nil || !validProjectImage(value) {
+			return "", nil, "Gambar proyek tidak valid."
+		}
+		image = &value
+	}
+	return name, image, ""
 }
 
 func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.Request, role string) {
@@ -89,45 +115,50 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 		WriteJSON(w, 200, map[string]any{"projects": projects})
 		return
 	case r.URL.Path == path && r.Method == http.MethodPost:
-		var in struct {
-			Name  string          `json:"name"`
-			Image json.RawMessage `json:"image"`
-		}
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 384<<10))
-		dec.DisallowUnknownFields()
-		if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
-			fail(400, "JSON proyek tidak valid.")
+		name, image, message := readFinanceProject(w, r)
+		if message != "" {
+			fail(400, message)
 			return
 		}
-		name := strings.TrimSpace(in.Name)
-		var img string
-		if name == "" || utf8.RuneCountInString(name) > 120 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-			fail(400, "Nama proyek tidak valid.")
-			return
+		if image == nil {
+			image = new(string)
 		}
-		if in.Image != nil && (string(in.Image) == "null" || json.Unmarshal(in.Image, &img) != nil) || !validProjectImage(img) {
-			fail(400, "Gambar proyek tidak valid.")
-			return
-		}
-		p, err = store.CreateFinanceProject(r.Context(), name, img)
+		p, err = store.CreateFinanceProject(r.Context(), name, *image)
 		status = 201
-	case r.Method == http.MethodGet:
+	case r.URL.Path != path && (r.Method == http.MethodGet || r.Method == http.MethodPatch || r.Method == http.MethodDelete):
 		id, e := strconv.ParseUint(strings.TrimPrefix(r.URL.Path, path+"/"), 10, 31)
 		if e != nil || id == 0 {
 			fail(400, "ID proyek tidak valid.")
 			return
 		}
-		p, err = store.GetFinanceProject(r.Context(), int64(id))
-		if errors.Is(err, sql.ErrNoRows) {
-			fail(404, "Proyek tidak ditemukan.")
-			return
+		switch r.Method {
+		case http.MethodGet:
+			p, err = store.GetFinanceProject(r.Context(), int64(id))
+		case http.MethodPatch:
+			name, image, message := readFinanceProject(w, r)
+			if message != "" {
+				fail(400, message)
+				return
+			}
+			p, err = store.UpdateFinanceProject(r.Context(), int64(id), name, image)
+		case http.MethodDelete:
+			err = store.DeleteFinanceProject(r.Context(), int64(id))
+			status = http.StatusNoContent
 		}
 	default:
 		fail(405, "Metode tidak diizinkan.")
 		return
 	}
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(404, "Proyek tidak ditemukan.")
+		return
+	}
 	if err != nil {
 		fail(500, "Gagal memproses proyek.")
+		return
+	}
+	if status == http.StatusNoContent {
+		w.WriteHeader(status)
 		return
 	}
 	WriteJSON(w, status, map[string]any{"project": p})

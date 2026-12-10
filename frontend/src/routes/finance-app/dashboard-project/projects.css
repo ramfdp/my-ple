@@ -4,7 +4,16 @@
 .project-tools { margin-bottom: 1.5rem; max-width: 42rem; }
 .project-page label, .project-page form { display: grid; gap: .45rem; }
 .project-page input, .project-page select { min-width: 0; width: 100%; box-sizing: border-box; padding: .65rem; border: 1px solid var(--his-border); border-radius: .45rem; background: white; color: inherit; }
-.project-grid { list-style: none; padding: 0; }
+.project-grid { list-style: none; padding: 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.project-grid > li { position: relative; min-width: 0; }
+.project-menu { position: absolute; top: .5rem; right: .5rem; }
+.project-menu.expanded { z-index: 1; }
+.project-menu-trigger, .project-menu-actions button { min-height: 2.75rem; color: inherit; background: white; cursor: pointer; }
+.project-menu-trigger { display: block; margin-left: auto; width: 2.75rem; border: 1px solid var(--his-border); border-radius: .5rem; font-size: 1.4rem; }
+.project-menu-actions { display: grid; margin-top: .25rem; background: white; border: 1px solid var(--his-border); border-radius: .5rem; box-shadow: 0 .25rem 1rem #17293833; }
+.project-menu-actions button { padding: .5rem .75rem; border: 0; border-radius: .5rem; text-align: left; }
+.project-menu-actions button:hover { background: var(--his-surface, #f6f8fa); }
+.project-current-image { width: 100%; max-height: 7rem; object-fit: contain; }
 .project-card, .project-panels details, .project-note { background: white; border: 1px solid var(--his-border); border-radius: .75rem; overflow: hidden; }
 .project-card { display: block; text-decoration: none; color: inherit; }
 .project-card:hover, .project-card:focus-visible { border-color: var(--his-primary); }

@@ -26,6 +26,11 @@ func TestFinanceProjectRouteAccess(t *testing.T) {
 		{"Management", "GET", "/finance/projects/1", 403},
 		{"Finance", "POST", "/finance/projects", 400},
 		{"keuangan", "GET", "/finance/projects/no", 400},
+		{"", "DELETE", "/finance/projects/1", 401},
+		{"HR", "PATCH", "/finance/projects/1", 403},
+		{"Management", "DELETE", "/finance/projects/1", 403},
+		{"Admin", "PATCH", "/finance/projects/1", 400},
+		{"Admin", "DELETE", "/finance/projects/no", 400},
 		{"Admin", "GET", "/finance/cash-requests/invalid/attachment", 404},
 		{"HR", "GET", "/finance/cash-requests/invalid/attachment", 403},
 	} {

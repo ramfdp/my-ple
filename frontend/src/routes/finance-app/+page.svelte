@@ -5,8 +5,8 @@
 
 <svelte:head><title>Finance App | MyHIS</title></svelte:head>
 <main class="dashboard-page">
-  <header class="dashboard-header"><div><h1>Finance App</h1></div></header>
-  <ul class="finance-gallery" aria-label="Menu Finance App">
+  <header class="dashboard-header finance-header"><div><h1>Finance App</h1></div></header>
+  <ul class="dashboard-menu menu-grid finance-gallery" aria-label="Menu Finance App">
     {#each financeMenu as item (item.slug)}
       <li>
         <a class="finance-tile" href={`/finance-app/${item.slug}`} data-sveltekit-preload-data="off">
@@ -19,12 +19,12 @@
 </main>
 
 <style>
-  .finance-gallery { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); }
+  .finance-header { padding-bottom: clamp(20px, 4vw, 40px); }
+  .finance-gallery { list-style: none; padding: 0; margin-block: 0; }
   .finance-tile { display: block; overflow: hidden; text-decoration: none; color: var(--his-text); background: white; border: 1px solid var(--his-border); border-radius: 8px; }
   .finance-tile:is(:hover, :focus-visible) { border-color: var(--his-primary); }
   .finance-tile:focus-visible { outline: 3px solid var(--his-primary); outline-offset: 3px; }
-  .finance-art { aspect-ratio: 1; background: var(--his-surface); }
-  .finance-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .finance-art { height: clamp(144px, 18vw, 200px); background: var(--his-surface); }
+  .finance-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .finance-tile span { display: block; padding: 12px 14px; font-weight: 700; }
-  @media (max-width: 640px) { .finance-gallery { grid-template-columns: minmax(0, 1fr); } }
 </style>

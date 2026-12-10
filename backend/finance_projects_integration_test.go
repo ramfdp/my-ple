@@ -58,4 +58,28 @@ func TestPostgresFinanceProjects(t *testing.T) {
 		t.Fatal(got)
 	}
 	call("Finance", "GET", path+"/99999", "", 404)
+
+	projectPath := fmt.Sprintf("%s/%d", path, result.Project.ID)
+	const image = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"
+	replaced := call("Admin", "PATCH", projectPath, fmt.Sprintf(`{"name":"Konstruksi","image":%q}`, image), 200)
+	if err := json.Unmarshal([]byte(replaced), &result); err != nil || result.Project.Image != image {
+		t.Fatal(replaced)
+	}
+	call("Finance", "PATCH", projectPath, `{"name":"Rusak","image":null}`, 400)
+	renamed := call("Finance", "PATCH", projectPath, `{"name":"  Renovasi  "}`, 200)
+	if err := json.Unmarshal([]byte(renamed), &result); err != nil || result.Project.Name != "Renovasi" || result.Project.Image != image {
+		t.Fatal(renamed)
+	}
+	if got := call("Keuangan", "GET", projectPath, "", 200); got != renamed {
+		t.Fatal(got)
+	}
+	if got := call("Keuangan", "DELETE", projectPath, "", 204); got != "" {
+		t.Fatal(got)
+	}
+	call("Admin", "GET", projectPath, "", 404)
+	call("Admin", "PATCH", projectPath, `{"name":"Renovasi"}`, 404)
+	call("Admin", "DELETE", projectPath, "", 404)
+	if got := call("Finance", "GET", path, "", 200); got != `{"projects":[]}` {
+		t.Fatal(got)
+	}
 }
