@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { compile } from 'svelte/compiler';
+
+const route = '../src/routes/finance-app/dashboard-project/[id]/+page.svelte';
+const source = readFileSync(new URL(route, import.meta.url), 'utf8');
+
+test('project dashboard mounts backed panels using the scoped entry collection and shared transport', () => {
+  assert.match(source, /monthly\(/, 'Monthly panels do not use real entry aggregates');
+  assert.match(source, /balances\(/);
+  assert.match(source, /entriesPath\(/);
+  assert.match(source, /upload<.*>\(/);
+  assert.match(source, /download\(/);
+  assert.match(source, /method:\s*'DELETE'/);
+  const compiled = compile(source, { filename: route, generate: 'client' });
+  assert.deepEqual(compiled.warnings, []);
+});

@@ -1,43 +1,416 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { api } from '$lib/api';
+  import { tick, untrack } from 'svelte';
+  import { api, APIError, download, upload } from '$lib/api';
   import type { FinanceProject } from '$lib/finance-projects';
+  import {
+    attachmentAccept, balances, cents, entryBody, entryError, entryItems, entriesPath, formFields,
+    formTitle, kindLabels, localDate, maxSequence, monthLabel, monthly, rupiah, type Draft, type Entry, type Source
+  } from '$lib/finance-dashboard';
   import '../projects.css';
+  import './dashboard.css';
 
   const panels = [
-    ['Akumulasi KAS','Belum ada data untuk grafik akumulasi kas.','Grafik'],
-    ['Kas Keluar','Belum ada transaksi kas keluar yang tersedia.','Transaksi'],
-    ['Kas Masuk','Belum ada transaksi kas masuk yang tersedia.','Transaksi'],
-    ['Saldo','Saldo belum tersedia.','Ringkasan'],
-    ['Rekap Pengajuan KAS','Belum ada data untuk grafik pengajuan kas.','Grafik']
-  ];
-  let project = $state<FinanceProject>(), failed = $state(false), retry = $state(0);
+    { key: 'rekap', title: 'Rekap Pengajuan KAS' }, { key: 'saldo', title: 'Saldo' },
+    { key: 'keluar', title: 'Kas Keluar' }, { key: 'masuk', title: 'Kas Masuk' },
+    { key: 'akumulasi', title: 'Akumulasi KAS' }
+  ] as const;
+  type Panel = typeof panels[number]['key'];
+  type Chart = 'akumulasi' | 'rekap';
+  type Deck = 'masuk' | 'keluar';
+  const fields = [
+    ['picId', 'PIC ID', 'text'], ['picName', 'Nama PIC', 'unavailable'],
+    ['projectName', 'Nama Project', 'fixed'], ['date', 'Tanggal', 'date'],
+    ['sequence', 'Pengajuan Ke-', 'number'], ['month', 'Bulan', 'month'],
+    ['kind', 'Jenis', 'kind'], ['item', 'Item Pengeluaran', 'item'],
+    ['description', 'Keterangan', 'text'], ['proof', 'Bukti Transaksi', 'proof']
+  ] as const;
+  type Filter = Partial<Record<typeof fields[number][0], string>>;
+  type Modal = { mode: 'filter'; source: Source } | { mode: 'form'; source: Source; entry?: Entry }
+    | { mode: 'detail'; entry: Entry } | { mode: 'delete'; entry: Entry };
+  const contains = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
+  const unknownPic = 'Tidak diketahui';
+  const blank = (kind: Draft['kind'] = ''): Draft => ({ kind, picId: '', date: '', sequence: undefined, item: '', description: '', amount: '' });
+
+  let routeId = $derived(page.params.id ?? '');
+  let project = $state<FinanceProject>();
+  let entries = $state<Entry[]>([]);
+  let readyId = $state(''), failed = $state(false), retry = $state(0);
+  let search = $state(''), filters = $state<Partial<Record<Source, Filter>>>({});
+  let expanded = $state<Panel>(), chartMonths = $state<Partial<Record<Chart, string>>>({});
+  let balanceId = $state<number>();
+  let selecting = $state<Deck>(), selectedIds = $state<number[]>([]);
+  let dialog: HTMLDialogElement;
+  let modal = $state<Modal>(), filterDraft = $state<Filter>({});
+  let draft = $state<Draft>(blank()), original = '', file = $state<File>();
+  let error = $state(''), busy = $state(false), notice = $state(''), downloadError = $state('');
+  let stale = $state(false);
+
+  function reset() {
+    search = ''; filters = {}; expanded = undefined; chartMonths = {}; balanceId = undefined;
+    selecting = undefined; selectedIds = [];
+  }
+
   $effect(() => {
-    const id = page.params.id; void retry;
+    const id = routeId;
+    void retry;
     const controller = new AbortController();
-    project = undefined; failed = false;
-    api<{project:FinanceProject}>(`/finance/projects/${encodeURIComponent(id ?? '')}`, { signal:controller.signal })
-      .then(result => { if (!controller.signal.aborted) project = result.project; })
-      .catch(() => { if (!controller.signal.aborted) failed = true; });
+    untrack(() => { reset(); closeModal(); busy = false; notice = ''; downloadError = ''; });
+    project = undefined; entries = []; readyId = ''; failed = false;
+    Promise.all([
+      api<{ project: FinanceProject }>(`/finance/projects/${encodeURIComponent(id)}`, { signal: controller.signal }),
+      api<{ entries: Entry[] }>(entriesPath(id), { signal: controller.signal })
+    ]).then(([info, data]) => {
+      if (controller.signal.aborted) return;
+      project = info.project; entries = data.entries; readyId = id;
+    }).catch(() => { if (!controller.signal.aborted) failed = true; });
     return () => controller.abort();
   });
+
+  function filtered(entry: Entry, filter?: Filter) {
+    if (!filter) return true;
+    const month = entry.date.slice(0, 7);
+    return (!filter.picId || contains(entry.picId, filter.picId)) && (!filter.date || entry.date === filter.date)
+      && (!filter.sequence || entry.sequence === Number(filter.sequence)) && (!filter.month || month === filter.month)
+      && (!filter.kind || entry.kind === filter.kind) && (!filter.item || entry.item === filter.item)
+      && (!filter.description || contains(entry.description, filter.description))
+      && (!filter.proof || entry.hasAttachment === (filter.proof === 'yes'));
+  }
+
+  let searched = $derived(entries.filter(entry => [project?.name ?? '', entry.picId, entry.description, entry.item,
+    entry.date, entry.amount, entry.sequence.toString(), kindLabels[entry.kind]].some(value => contains(value, search))));
+  let groups = $derived({
+    akumulasi: monthly(searched.filter(entry => filtered(entry, filters.akumulasi)), 'akumulasi'),
+    rekap: monthly(searched.filter(entry => filtered(entry, filters.rekap)), 'rekap'),
+    masuk: monthly(searched.filter(entry => filtered(entry, filters.masuk)), 'masuk'),
+    keluar: monthly(searched.filter(entry => filtered(entry, filters.keluar)), 'keluar')
+  });
+  let running = $derived(balances(entries));
+  let visibleBalances = $derived.by(() => {
+    const ids = new Set(searched.map(entry => entry.id));
+    return running.filter(row => ids.has(row.entry.id));
+  });
+  let recordIndex = $derived(visibleBalances.findIndex(row => row.entry.id === balanceId));
+  let currentIndex = $derived(recordIndex < 0 ? visibleBalances.length - 1 : recordIndex);
+  let currentBalance = $derived(visibleBalances[currentIndex]);
+  let activeCount = $derived(Object.values(filters).some(filter => Object.values(filter).some(Boolean)));
+  let preview = $derived.by(() => {
+    if (modal?.mode !== 'form' || !draft.date || !draft.kind) return null;
+    const current = modal.entry;
+    const month = draft.date.slice(0, 7);
+    const amount = /^\d{1,16}(?:\.\d{1,2})?$/.test(draft.amount) ? draft.amount : '0';
+    const candidate: Entry = { ...draft, kind: draft.kind, sequence: draft.sequence ?? 1, amount,
+      id: current?.id ?? Number.MAX_SAFE_INTEGER, revision: current?.revision ?? 1, hasAttachment: Boolean(file || current?.hasAttachment) };
+    const projected = [...entries.filter(entry => entry.id !== candidate.id), candidate];
+    return {
+      total: monthly(projected, modal.source).find(group => group.month === month)?.total ?? 0n,
+      balance: balances(projected).find(row => row.entry.id === candidate.id)?.total ?? 0n
+    };
+  });
+
+  async function showModal(next: Modal) {
+    error = ''; stale = false; modal = next;
+    await tick();
+    if (modal === undefined || !dialog?.isConnected) return;
+    if (!dialog.open) dialog.showModal();
+    else dialog.querySelector<HTMLElement>('h2')?.focus();
+  }
+
+  function openForm(source: Source, entry?: Entry) {
+    draft = entry ? { kind: entry.kind, picId: entry.picId, date: entry.date, sequence: entry.sequence,
+      item: entry.item, description: entry.description, amount: entry.amount }
+      : { ...blank(source === 'keluar' ? 'out' : source === 'masuk' ? 'in' : source === 'rekap' ? 'request' : ''), date: localDate() };
+    original = JSON.stringify(draft); file = undefined;
+    void showModal({ mode: 'form', source, entry });
+  }
+
+  function closeModal() { dialog?.close(); modal = undefined; error = ''; stale = false; file = undefined; }
+  function cancelModal() {
+    if (busy) return;
+    if (modal?.mode === 'form' && (file || JSON.stringify(draft) !== original)
+      && !window.confirm('Buang perubahan? Perubahan yang belum disimpan akan hilang.')) return;
+    closeModal();
+  }
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy || stale || modal?.mode !== 'form') return;
+    const { source, entry } = modal;
+    const input = { ...draft, item: draft.kind === 'in' ? '' : draft.item };
+    error = entryError(source, input, file, entry?.hasAttachment, Boolean(entry));
+    if (error) return;
+    const id = routeId;
+    busy = true; notice = '';
+    try {
+      const result = await upload<{ entry: Entry }>(entriesPath(id, entry?.id), entryBody(source, input, file),
+        entry ? 'PATCH' : 'POST', entry ? { 'If-Match': `"${entry.revision}"` } : undefined);
+      if (routeId !== id || readyId !== id) return;
+      entries = [...entries.filter(row => row.id !== result.entry.id), result.entry];
+      if (result.entry.kind !== 'request') balanceId = result.entry.id;
+      notice = entry ? 'Data berhasil diperbarui.' : 'Data berhasil ditambahkan.';
+      closeModal();
+    } catch (cause) {
+      if (routeId === id) entryFailure(cause, Boolean(entry), 'Data tidak dapat disimpan.');
+    } finally { if (routeId === id) busy = false; }
+  }
+
+  async function remove() {
+    if (busy || stale || modal?.mode !== 'delete') return;
+    const id = routeId, target = modal.entry;
+    busy = true; notice = ''; error = '';
+    try {
+      await api<void>(entriesPath(id, target.id), { method: 'DELETE', headers: { 'If-Match': `"${target.revision}"` } });
+      if (routeId !== id || readyId !== id) return;
+      entries = entries.filter(entry => entry.id !== target.id);
+      selectedIds = selectedIds.filter(selected => selected !== target.id);
+      notice = 'Data berhasil dihapus.'; closeModal();
+    } catch (cause) {
+      if (routeId === id) entryFailure(cause, true, 'Data tidak dapat dihapus.');
+    } finally { if (routeId === id) busy = false; }
+  }
+
+  function entryFailure(cause: unknown, existing: boolean, fallback: string) {
+    stale = existing && cause instanceof APIError && (cause.status === 412 || cause.status === 404);
+    error = stale ? 'Transaksi sudah berubah atau dihapus. Muat ulang dashboard sebelum melanjutkan.'
+      : cause instanceof Error ? cause.message : fallback;
+  }
+
+  async function openProof(entry: Entry) {
+    const id = routeId;
+    downloadError = ''; error = '';
+    try { await download(`${entriesPath(id, entry.id)}/attachment`, `lampiran-${entry.id}`); }
+    catch (cause) {
+      if (routeId !== id) return;
+      const message = cause instanceof Error ? cause.message : 'Lampiran tidak dapat dibuka.';
+      if (dialog?.open) error = message;
+      else downloadError = message;
+    }
+  }
+
+  function openFilter(source: Source) {
+    filterDraft = { ...filters[source] }; void showModal({ mode: 'filter', source });
+  }
+  function applyFilter(event: SubmitEvent) {
+    event.preventDefault();
+    if (modal?.mode !== 'filter') return;
+    filters[modal.source] = { ...filterDraft }; chartMonths = {}; selectedIds = [];
+    closeModal();
+  }
+  function pickFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (input.files?.[0]) file = input.files[0];
+    input.value = '';
+  }
+  function toggleSelect(panel: Deck) {
+    selecting = selecting === panel ? undefined : panel; selectedIds = [];
+  }
+  function toggleEntry(id: number) {
+    selectedIds = selectedIds.includes(id) ? selectedIds.filter(value => value !== id) : [...selectedIds, id];
+  }
+  function editSource(entry: Entry) {
+    return entry.kind === 'in' ? 'masuk' : entry.kind === 'out' ? 'keluar' : 'rekap';
+  }
 </script>
+
 <svelte:head><title>{project?.name ?? 'Detail proyek'} | Finance App</title></svelte:head>
-<main class="dashboard-page project-page" data-sveltekit-preload-data="off">
+<main class="dashboard-page project-page finance-ledger" data-sveltekit-preload-data="off">
   <a href="/finance-app/dashboard-project">← Dashboard Project</a>
-  <header><h1>{project?.name ?? 'Detail proyek'}</h1></header>
-  {#if failed}<p role="alert">Proyek tidak dapat dimuat.</p><button onclick={() => retry++}>Coba lagi</button>
-  {:else if !project}<p role="status">Memuat proyek…</p>
-  {:else}<div class="project-panels">
-    {#each panels as [title, empty, kind] (title)}
-      <details open><summary>{title}</summary><div class="panel-body"><small>{kind}</small>
-        {#if kind === 'Grafik'}
-          <svg viewBox="0 0 360 100" width="100%" height="100" aria-hidden="true" style="color:var(--his-border)">
-            <path d="M15 12V88H350" fill="none" stroke="currentColor" />
-            <path d="M16 31H350 M16 50H350 M16 69H350" fill="none" stroke="currentColor" stroke-dasharray="3 5" />
-          </svg>
-        {/if}
-        <p>{empty}</p></div></details>
-    {/each}
-  </div>{/if}
+  <header class="ledger-heading">
+    <h1>{project?.name ?? 'Detail proyek'}</h1>
+    {#if project && readyId === routeId}
+      <label>Cari transaksi <input type="search" bind:value={search} oninput={() => { selectedIds = []; chartMonths = {}; }} /></label>
+      <button type="button" onclick={reset} disabled={!activeCount && !search && !expanded && !selecting && !balanceId && !Object.values(chartMonths).some(Boolean)}>Reset Dashboard</button>
+    {/if}
+  </header>
+  {#if failed}<p role="alert">Proyek atau data kas tidak dapat dimuat.</p><button onclick={() => retry++}>Coba lagi</button>
+  {:else if !project || readyId !== routeId}<p role="status">Memuat proyek…</p>
+  {:else}
+    <p class="ledger-rule">Aturan MyHIS sementara, menunggu konfirmasi editor: Akumulasi menjumlahkan kas masuk dan keluar (bruto); Saldo adalah kas masuk dikurangi kas keluar sampai transaksi terpilih; Rekap hanya memuat pengajuan internal proyek.</p>
+    {#if notice}<p role="status">{notice}</p>{/if}
+    {#if downloadError}<p class="ledger-error" role="alert">{downloadError}</p>{/if}
+    <div class="ledger-grid" class:expanded={Boolean(expanded)}>
+      {#each panels as { key, title } (key)}
+        <section class:wide={key === 'akumulasi'} class:compact={key === 'rekap' || key === 'saldo'} hidden={Boolean(expanded && expanded !== key)} aria-labelledby={`title-${key}`}>
+          <div class="panel-heading">
+            <h2 id={`title-${key}`}>{project.id}. {title} {project.name}</h2>
+            <div class="panel-actions">
+              {#if key === 'saldo'}
+                <button class="danger" type="button" disabled={!currentBalance} onclick={() => currentBalance && showModal({ mode: 'delete', entry: currentBalance.entry })}>Delete</button>
+                <button class="primary" type="button" disabled={!currentBalance} onclick={() => currentBalance && openForm('akumulasi', currentBalance.entry)}>Edit</button>
+                <button type="button" disabled={currentIndex <= 0} onclick={() => balanceId = visibleBalances[currentIndex - 1]?.entry.id}>Prev</button>
+                <button type="button" disabled={currentIndex < 0 || currentIndex >= visibleBalances.length - 1} onclick={() => balanceId = visibleBalances[currentIndex + 1]?.entry.id}>Next</button>
+              {:else}
+                <button class="primary" type="button" onclick={() => openForm(key)}>+ Add</button>
+                <button type="button" class:active={Object.values(filters[key] ?? {}).some(Boolean)} onclick={() => openFilter(key)}>Filter{Object.values(filters[key] ?? {}).some(Boolean) ? ' (aktif)' : ''}</button>
+                {#if key === 'masuk' || key === 'keluar'}
+                  <button type="button" aria-pressed={selecting === key} onclick={() => toggleSelect(key)}>Select Items</button>
+                {/if}
+              {/if}
+              <button type="button" aria-expanded={expanded === key} onclick={() => expanded = expanded === key ? undefined : key}>{expanded === key ? 'Kecilkan' : 'Expand'}</button>
+            </div>
+          </div>
+          <div class="panel-content">
+            {#if key === 'saldo'}
+              {#if currentBalance}
+                <dl class="ledger-detail" aria-live="polite">
+                  <div><dt>Saldo (Rp)</dt><dd class="strong-value">{rupiah(currentBalance.total)}</dd></div>
+                  <div><dt>Nama Project</dt><dd>{project.name}</dd></div>
+                  <div><dt>Bulan</dt><dd>{monthLabel(currentBalance.entry.date.slice(0, 7))}</dd></div>
+                </dl>
+                <small>Transaksi {currentIndex + 1} dari {visibleBalances.length}</small>
+              {:else}<p>Tidak ada transaksi untuk menampilkan saldo.</p>{/if}
+            {:else if key === 'akumulasi' || key === 'rekap'}
+              {@const max = groups[key].reduce((value, group) => group.total > value ? group.total : value, 0n)}
+              <figure class:green={key === 'akumulasi'}>
+                <figcaption><span class="legend-dot" aria-hidden="true"></span> SUM Nominal</figcaption>
+                {#if groups[key].length}
+                  <ul class="bars" aria-label="Total nominal per bulan">
+                    {#each groups[key] as group (group.month)}
+                      <li>
+                        <button type="button" aria-pressed={chartMonths[key] === group.month} aria-label={`${monthLabel(group.month)}: ${rupiah(group.total)}`} onclick={() => chartMonths[key] = chartMonths[key] === group.month ? undefined : group.month}>
+                          <span class="bar-space" aria-hidden="true"><span class="bar" style:height={`${max > 0n ? Number(group.total * 10000n / max) / 100 : 0}%`}></span></span>
+                          <span>{monthLabel(group.month)}</span>
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {:else}<p>{key === 'rekap' ? 'Tidak ada pengajuan internal yang cocok.' : 'Tidak ada transaksi yang cocok.'}</p>{/if}
+                <small>Bulan</small>
+              </figure>
+              {#each groups[key].filter(group => group.month === chartMonths[key]) as group (group.month)}
+                <h3>{monthLabel(group.month)} · {rupiah(group.total)}</h3>
+                <ul class="deck-rows">
+                  {#each group.entries as entry (entry.id)}
+                    <li>{@render recordRow(entry, entry.description || entry.item || kindLabels[entry.kind], false)}</li>
+                  {/each}
+                </ul>
+              {/each}
+            {:else}
+              {#if selecting === key}
+                <div class="panel-actions selection-actions">
+                  <span role="status">{selectedIds.length} dipilih</span>
+                  <button type="button" disabled={!selectedIds.length} onclick={() => selectedIds = []}>Kosongkan pilihan</button>
+                </div>
+              {/if}
+              {#each groups[key].slice().reverse() as group (group.month)}
+                <h3 class="group-title"><span>{monthLabel(group.month)}</span><span>{search.trim() || Object.values(filters[key] ?? {}).some(Boolean) ? 'Hasil filter: ' : ''}{rupiah(group.total)}</span></h3>
+                <ul class="deck-rows">
+                  {#each group.entries.slice().reverse() as entry (entry.id)}
+                    <li>{@render recordRow(entry, key === 'masuk' ? project.name : entry.description, selecting === key)}</li>
+                  {/each}
+                </ul>
+              {:else}<p>Tidak ada transaksi yang cocok.</p>{/each}
+            {/if}
+          </div>
+        </section>
+      {/each}
+    </div>
+  {/if}
+
+  {#snippet recordRow(entry: Entry, title: string, checkbox: boolean)}
+    {#if checkbox}
+      <input class="entry-check" type="checkbox" aria-label={`Pilih transaksi ${entry.id}: ${title}`} checked={selectedIds.includes(entry.id)} onchange={() => toggleEntry(entry.id)} />
+    {/if}
+    <button class="entry-row" type="button" onclick={() => showModal({ mode: 'detail', entry })}>
+      <span><strong>{title}</strong><small>{entry.date}</small></span><strong>{rupiah(cents(entry.amount))}</strong>
+    </button>
+    {#if entry.hasAttachment}<button type="button" onclick={() => openProof(entry)} aria-label={`${entry.kind === 'request' ? 'Buka lampiran' : 'Buka bukti transaksi'} ${entry.id}`}>{entry.kind === 'request' ? 'Lampiran' : 'Bukti'}</button>{/if}
+  {/snippet}
+
+  <dialog bind:this={dialog} aria-labelledby="ledger-modal-title" oncancel={(event) => { event.preventDefault(); cancelModal(); }}>
+    {#if modal && project}
+      {#if modal.mode === 'form'}
+        {@const source = modal.source}
+        {@const existing = modal.entry}
+        <h2 id="ledger-modal-title" tabindex="-1">{formTitle(source, project.name, project.id, existing?.id)}</h2>
+        <form onsubmit={save}>
+          {#each formFields(source, Boolean(existing), draft.kind) as field (field.key)}
+            {@const caption = field.key === 'balance' ? `Saldo ${project.name}` : field.label}
+            {#if field.key === 'kind'}
+              <fieldset class="kind-control"><legend>{caption}</legend>
+                {#each ['in', 'out'] as const as kind (kind)}
+                  <button type="button" aria-pressed={draft.kind === kind} onclick={() => draft.kind = kind}>{kindLabels[kind]}</button>
+                {/each}
+              </fieldset>
+            {:else if field.key === 'attachment'}
+              <div class="proof-inputs">
+                <label><span>{caption}{field.required ? ' *' : ''}</span><input type="file" name="attachment" accept={attachmentAccept} onchange={pickFile} /></label>
+                <label><span>Ambil foto</span><input type="file" name="camera" accept="image/jpeg,image/png" capture="environment" onchange={pickFile} /></label>
+                <small>PDF, PNG, atau JPEG · maks. 2 MiB.</small>
+                {#if file}<p>{file.name} <button type="button" onclick={() => file = undefined}>Batal pilih file</button></p>{/if}
+                {#if existing?.hasAttachment}
+                  <p>{file ? 'File lama akan diganti.' : 'File tersimpan tetap digunakan jika tidak diganti.'} <button type="button" onclick={() => openProof(existing)}>Buka file tersimpan</button></p>
+                {/if}
+              </div>
+            {:else}
+              <label><span>{caption}{field.required ? ' *' : ''}</span>
+                {#if field.key === 'picId'}<input name="picId" bind:value={draft.picId} required />
+                {:else if field.key === 'date'}<input name="date" type="date" bind:value={draft.date} required />
+                {:else if field.key === 'sequence'}<input name="sequence" type="number" min="1" max={maxSequence} step="1" bind:value={draft.sequence} required />
+                {:else if field.key === 'item'}<input name="item" list="project-entry-items" bind:value={draft.item} required />
+                {:else if field.key === 'description'}<textarea name="description" rows="2" bind:value={draft.description} required={field.required}></textarea>
+                {:else if field.key === 'amount'}<input name="amount" type="number" step="any" inputmode="decimal" value={draft.amount} oninput={(event) => draft.amount = event.currentTarget.value} required />
+                {:else}
+                  <input disabled value={field.key === 'picName' ? unknownPic : field.key === 'projectName' ? project.name
+                    : field.key === 'month' ? monthLabel(draft.date.slice(0, 7))
+                    : preview ? rupiah(field.key === 'total' ? preview.total : preview.balance) : ''} />
+                {/if}
+              </label>
+            {/if}
+          {/each}
+          <datalist id="project-entry-items">{#each entryItems as item (item)}<option value={item}></option>{/each}</datalist>
+          {#if error}<p class="ledger-error" role="alert">{error}</p>{/if}
+          <div class="project-actions"><button type="button" disabled={busy} onclick={cancelModal}>Cancel</button>{#if stale}<button class="primary" type="button" onclick={() => { if (window.confirm('Muat ulang dan buang draf ini?')) retry++; }}>Muat ulang dashboard</button>{:else}<button class="primary" type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Save'}</button>{/if}</div>
+        </form>
+      {:else if modal.mode === 'detail'}
+        {@const entry = modal.entry}
+        {@const source = editSource(entry)}
+        {@const transaction = entry.kind !== 'request'}
+        {@const month = entry.date.slice(0, 7)}
+        <h2 id="ledger-modal-title" tabindex="-1">{kindLabels[entry.kind]} {project.name} · #{entry.id}</h2>
+        <dl class="ledger-detail">
+          <div><dt>{transaction ? 'Nama PIC' : 'PIC ID'}</dt><dd>{transaction ? unknownPic : entry.picId}</dd></div>
+          <div><dt>Nama Project</dt><dd>{project.name}</dd></div>
+          <div><dt>Tanggal</dt><dd>{entry.date}</dd></div>
+          <div><dt>Pengajuan Ke-</dt><dd>{entry.sequence}</dd></div>
+          <div><dt>Bulan</dt><dd>{monthLabel(month)}</dd></div>
+          {#if entry.kind !== 'in'}<div><dt>{transaction ? 'Item Pengeluaran' : 'Item Kebutuhan'}</dt><dd>{entry.item || '—'}</dd></div>
+          {:else}<div><dt>Jenis</dt><dd>{kindLabels.in}</dd></div>{/if}
+          <div><dt>Keterangan</dt><dd>{entry.description || '—'}</dd></div>
+          <div><dt>Nominal</dt><dd>{rupiah(cents(entry.amount))}</dd></div>
+          <div><dt>{transaction ? 'Bukti Transaksi' : 'Lampiran'}</dt><dd>{#if entry.hasAttachment}<button type="button" onclick={() => openProof(entry)}>Buka file</button>{:else}—{/if}</dd></div>
+          {#if transaction}
+            <div><dt>Total {kindLabels[entry.kind]} bulan ini (tanpa filter)</dt><dd>{rupiah(monthly(entries, source).find(group => group.month === month)?.total ?? 0n)}</dd></div>
+            <div><dt>Saldo {project.name}</dt><dd>{rupiah(running.find(row => row.entry.id === entry.id)?.total ?? 0n)}</dd></div>
+          {/if}
+        </dl>
+        {#if error}<p class="ledger-error" role="alert">{error}</p>{/if}
+        <div class="project-actions"><button type="button" onclick={closeModal}>Tutup</button><button class="danger" type="button" onclick={() => showModal({ mode: 'delete', entry })}>Delete</button><button class="primary" type="button" onclick={() => openForm(source, entry)}>Edit</button></div>
+      {:else if modal.mode === 'delete'}
+        <h2 id="ledger-modal-title" tabindex="-1">Hapus data kas?</h2>
+        <p>Data #{modal.entry.id} akan dihapus dari {project.name}. Tindakan ini tidak dapat dibatalkan. Konfirmasi ini mengikuti aturan MyHIS.</p>
+        {#if error}<p class="ledger-error" role="alert">{error}</p>{/if}
+        <div class="project-actions"><button type="button" disabled={busy} onclick={cancelModal}>Batal</button>{#if stale}<button class="primary" type="button" onclick={() => retry++}>Muat ulang dashboard</button>{:else}<button class="danger" type="button" disabled={busy} onclick={remove}>{busy ? 'Menghapus…' : 'Hapus'}</button>{/if}</div>
+      {:else}
+        {@const source = modal.source}
+        <h2 id="ledger-modal-title" tabindex="-1">Filter {panels.find(panel => panel.key === source)?.title} {project.name}</h2>
+        <form onsubmit={applyFilter}>
+          {#each fields as [key, caption, type] (key)}
+            {#if !(source === 'masuk' && key === 'item')}
+              <label><span>{source === 'rekap' && key === 'item' ? 'Item Kebutuhan' : source === 'rekap' && key === 'proof' ? 'Lampiran' : caption}</span>
+                {#if type === 'unavailable'}<input disabled value={unknownPic} />
+                {:else if type === 'fixed'}<input disabled value={project.name} />
+                {:else if type === 'kind'}<select bind:value={filterDraft.kind}><option value="">Semua</option>{#each Object.entries(kindLabels) as [kind, label] (kind)}{#if source === 'akumulasi' ? kind !== 'request' : kind === (source === 'masuk' ? 'in' : source === 'keluar' ? 'out' : 'request')}<option value={kind}>{label}</option>{/if}{/each}</select>
+                {:else if type === 'item'}<select bind:value={filterDraft.item}><option value="">Semua</option>{#each entryItems as item (item)}<option value={item}>{item}</option>{/each}</select>
+                {:else if type === 'proof'}<select bind:value={filterDraft.proof}><option value="">Semua</option><option value="yes">Ada</option><option value="no">Tidak ada</option></select>
+                {:else if type === 'number'}<input type="number" min="1" value={filterDraft[key] ?? ''} oninput={(event) => filterDraft[key] = event.currentTarget.value} />
+                {:else}<input type={type} bind:value={filterDraft[key]} />{/if}
+              </label>
+            {/if}
+          {/each}
+          <div class="project-actions"><button type="button" onclick={() => filterDraft = {}}>Reset filter</button><button type="button" onclick={cancelModal}>Batal</button><button class="primary" type="submit">Terapkan</button></div>
+        </form>
+      {/if}
+    {/if}
+  </dialog>
 </main>

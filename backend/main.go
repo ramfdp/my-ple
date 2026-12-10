@@ -68,7 +68,7 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 		w.Header().Set("Access-Control-Allow-Origin", corsOrigin)
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -140,6 +140,13 @@ func protectedHandler(database *db.Database, authCtrl *controller.AuthController
 		if r.URL.Path == "/finance/cash-requests" || strings.HasPrefix(r.URL.Path, "/finance/cash-requests/") {
 			controller.FinanceCashRequests(database, w, r, current.RoleName)
 			return
+		}
+		if projectPath, ok := strings.CutPrefix(r.URL.Path, "/finance/projects/"); ok {
+			projectID, rest, _ := strings.Cut(projectPath, "/")
+			if rest == "entries" || strings.HasPrefix(rest, "entries/") {
+				controller.FinanceProjectEntries(database, w, r, current.RoleName, projectID, rest)
+				return
+			}
 		}
 		if r.URL.Path == "/finance/projects" || strings.HasPrefix(r.URL.Path, "/finance/projects/") {
 			controller.FinanceProjects(database, w, r, current.RoleName)

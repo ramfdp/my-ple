@@ -56,7 +56,7 @@ test('gangguan autentikasi gagal tertutup', async () => {
   assert.equal((await get('/finance-app', 'down')).status, 503);
 });
 
-for (const slug of ['dashboard-project', 'pengajuan-kas', 'pengeluaran-kas', 'inventaris-kantor', 'jurnal']) {
+for (const slug of ['dashboard-project', 'dashboard-project/1', 'pengajuan-kas', 'pengeluaran-kas', 'inventaris-kantor', 'jurnal']) {
   test(`${slug}: Finance dan Admin dapat membuka halaman`, async () => {
     assert.equal((await get(`/finance-app/${slug}`, 'finance')).status, 200);
     assert.equal((await get(`/finance-app/${slug}`, 'admin')).status, 200);

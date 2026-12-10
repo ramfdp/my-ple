@@ -50,6 +50,9 @@ func (db *Database) UpdateFinanceProject(ctx context.Context, id int64, name str
 
 func (db *Database) DeleteFinanceProject(ctx context.Context, id int64) error {
 	result, err := db.Conn.ExecContext(ctx, `DELETE FROM finance_projects WHERE id=$1`, id)
+	if financeProjectEntryFKViolation(err) {
+		return ErrFinanceProjectHasEntries
+	}
 	if err != nil {
 		return err
 	}

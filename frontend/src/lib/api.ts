@@ -78,8 +78,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 	return response.status === 204 ? undefined as T : response.json();
 }
 
-export async function upload<T>(path: string, body: FormData): Promise<T> {
-	const response = await checked(await fetchResponse(`${apiUrl}${path}`, { method: 'POST', body, credentials: 'include' }), 'Upload failed.');
+export async function upload<T>(path: string, body: FormData, method: 'POST' | 'PATCH' = 'POST', headers?: HeadersInit): Promise<T> {
+	const response = await checked(await fetchResponse(`${apiUrl}${path}`, { method, body, headers, credentials: 'include' }), 'Upload failed.');
 	return response.json();
 }
 
