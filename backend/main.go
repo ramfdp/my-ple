@@ -145,6 +145,10 @@ func protectedHandler(database *db.Database, authCtrl *controller.AuthController
 			controller.FinanceCashExpenses(database, w, r, current.RoleName)
 			return
 		}
+		if r.URL.Path == "/finance/inventory" || strings.HasPrefix(r.URL.Path, "/finance/inventory/") {
+			controller.FinanceInventory(database, w, r, current.RoleName)
+			return
+		}
 		if projectPath, ok := strings.CutPrefix(r.URL.Path, "/finance/projects/"); ok {
 			projectID, rest, _ := strings.Cut(projectPath, "/")
 			if rest == "entries" || strings.HasPrefix(rest, "entries/") {

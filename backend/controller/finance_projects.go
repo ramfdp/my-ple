@@ -157,6 +157,10 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 		fail(409, "Proyek masih memiliki transaksi atau rekap pengajuan.")
 		return
 	}
+	if errors.Is(err, db.ErrFinanceProjectHasInventory) {
+		fail(409, "Proyek masih memiliki inventaris. Hapus inventaris proyek terlebih dahulu.")
+		return
+	}
 	if err != nil {
 		fail(500, "Gagal memproses proyek.")
 		return
