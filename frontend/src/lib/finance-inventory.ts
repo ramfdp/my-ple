@@ -18,7 +18,6 @@ export interface InventoryItem {
 
 export interface InventoryFilter {
   picId?: string;
-  projectId?: string;
   name?: string;
   category?: string;
   quantity?: string;
@@ -36,7 +35,6 @@ export function matchInventory(item: InventoryItem, search: string, filter: Inve
   return (!query || [item.picId, item.projectName, item.name, item.category, item.quantity?.toString(), item.serialNumber,
     item.description].some(value => contains(value, query)))
     && contains(item.picId, filter.picId)
-    && (!filter.projectId || String(item.projectId) === filter.projectId)
     && contains(item.name, filter.name)
     && (!filter.category || item.category === filter.category)
     && (!quantity || (digits.test(quantity) && Number(quantity) > 0 && item.quantity === Number(quantity)))

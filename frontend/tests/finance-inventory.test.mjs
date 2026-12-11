@@ -5,12 +5,15 @@ import { readFile } from 'node:fs/promises';
 const item = { id: 1, revision: 4, projectId: 2, projectName: 'Alpha', picId: 'PIC-09', name: 'Laptop', category: 'Elektronik', quantity: 2, serialNumber: '0007', description: 'Gudang Utara' };
 const tool = { ...item, id: 2, name: 'Multimeter', category: 'Alat Ukur', quantity: 1 };
 const other = { ...item, id: 3, projectId: 3, projectName: 'Beta', name: 'Monitor', description: '' };
-const route = new URL('../src/routes/finance-app/inventaris-kantor/+page.svelte', import.meta.url);
+const route = new URL('../src/routes/finance-app/inventaris-kantor/ProjectInventory.svelte', import.meta.url);
 const model = () => import('../src/lib/finance-inventory.ts');
 
-test('Inventaris Kantor has a static gallery route rather than a table or placeholder', async () => {
+test('Inventaris Kantor opens a project list and uses the gallery for project details', async () => {
   const source = await readFile(route, 'utf8');
-  assert.match(source, /<h1>Inventaris Kantor<\/h1>/);
+  assert.match(await readFile(new URL('+page.svelte', route), 'utf8'), /<ProjectList[\s>]/);
+  assert.match(await readFile(new URL('[id]/+page.svelte', route), 'utf8'), /<ProjectInventory[\s>]/);
+  assert.match(source, /<h1>\{project\?\.name/);
+  assert.ok(source.includes('?projectId=${activeProject.id}'));
   assert.match(source, /groupInventory\(/);
   assert.match(source, /photoUrl\(item\)/);
   assert.doesNotMatch(source, /<table\b/);
@@ -30,7 +33,7 @@ test('gallery groups by project ID and keeps search and rail counts in sync', as
 
 test('advanced filters combine real fields and use an exact quantity', async () => {
   const { matchInventory } = await model();
-  const filters = { picId: '09', projectId: '2', name: ' Top ', category: 'Elektronik', quantity: ' 02 ', photo: 'with', description: 'UTARA' };
+  const filters = { picId: '09', name: ' Top ', category: 'Elektronik', quantity: ' 02 ', photo: 'with', description: 'UTARA' };
   assert.equal(matchInventory(item, '0007', filters), true);
   assert.equal(matchInventory(tool, '0007', filters), false);
   assert.equal(matchInventory(item, '', { quantity: '2x' }), false);
@@ -77,8 +80,8 @@ test('create sends the selected project and edit omits project and unchanged pho
   assert.deepEqual(inventoryRevision(item), { 'If-Match': '"4"' });
 });
 
-test('detail and mutations are wired to the protected static route', async () => {
+test('detail and mutations are wired to the protected project route', async () => {
   const source = await readFile(route, 'utf8');
   for (const label of ['Prev', 'Next', 'Close', 'Edit', 'Delete', 'Discard changes', 'Inventaris Kantor Form']) assert.ok(source.includes(label), label);
-  for (const text of ["'/finance/projects'", 'inventoryBody(', "'PATCH'", "method: 'DELETE'", 'inventoryRevision(', 'capture="environment"']) assert.ok(source.includes(text), text);
+  for (const text of ['/finance/projects/', 'inventoryBody(', "'PATCH'", "method: 'DELETE'", 'inventoryRevision(', 'capture="environment"']) assert.ok(source.includes(text), text);
 });

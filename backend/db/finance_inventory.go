@@ -17,7 +17,7 @@ var ErrStaleFinanceInventory = errors.New("stale finance inventory revision")
 
 func financeInventoryFKViolation(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "finance_inventory_project_fk"
+	return errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") && pgErr.ConstraintName == "finance_inventory_project_fk"
 }
 
 type InventoryItem struct {
@@ -43,8 +43,14 @@ func scanInventoryItem(row interface{ Scan(...any) error }) (InventoryItem, erro
 	return i, err
 }
 
-func (db *Database) ListFinanceInventory(ctx context.Context) ([]InventoryItem, error) {
-	rows, err := db.Conn.QueryContext(ctx, inventorySelect+`FROM finance_inventory`+inventoryJoin+` ORDER BY i.id DESC`)
+func (db *Database) ListFinanceInventory(ctx context.Context, projectID int64) ([]InventoryItem, error) {
+	query := inventorySelect + `FROM finance_inventory` + inventoryJoin
+	var args []any
+	if projectID != 0 {
+		query += ` WHERE i.project_id=$1`
+		args = append(args, projectID)
+	}
+	rows, err := db.Conn.QueryContext(ctx, query+` ORDER BY i.id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

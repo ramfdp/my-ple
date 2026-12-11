@@ -162,6 +162,18 @@ func TestPostgresFinanceInventoryLifecycle(t *testing.T) {
 	if item.ID <= 0 || item != (inventoryTestItem{ID: item.ID, Revision: 1, ProjectID: p.ID, ProjectName: p.Name, PICID: "PIC-1", Name: "Multimeter", Category: "Alat Ukur", Quantity: 2, SerialNumber: "000123", Description: "Laci A"}) {
 		t.Fatalf("unexpected item: %#v", item)
 	}
+	for _, invalid := range []string{"", "0", "-1", "wrong", "2147483648"} {
+		call("GET", inventoryPath+"?projectId="+invalid, nil, nil, "", 400)
+	}
+	var projectItems struct{ Items []inventoryTestItem }
+	filtered := call("GET", fmt.Sprintf("%s?projectId=%d", inventoryPath, p.ID), nil, nil, "", 200)
+	if err := json.Unmarshal(filtered.Body.Bytes(), &projectItems); err != nil || len(projectItems.Items) != 1 || projectItems.Items[0] != item {
+		t.Fatalf("unexpected filtered inventory: %s (%v)", filtered.Body.String(), err)
+	}
+	empty := call("GET", inventoryPath+"?projectId=2147483647", nil, nil, "", 200)
+	if err := json.Unmarshal(empty.Body.Bytes(), &projectItems); err != nil || projectItems.Items == nil || len(projectItems.Items) != 0 {
+		t.Fatalf("unexpected inventory from another project: %s (%v)", empty.Body.String(), err)
+	}
 	path := fmt.Sprintf("%s/%d", inventoryPath, item.ID)
 	imagePath := path + "/photo"
 	inventoryTestCall(t, h, inventoryTestRequest(t, "GET", imagePath, nil, nil, "", "", ""), 401)
