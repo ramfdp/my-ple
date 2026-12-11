@@ -38,6 +38,33 @@ func financeEntryRequest(t *testing.T, method, path string, fields [][2]string, 
 	return r
 }
 
+func TestCashExpensesRouteAccess(t *testing.T) {
+	const path = "/finance/cash-expenses"
+	for _, tc := range []struct {
+		role, method string
+		status       int
+	}{
+		{"", "GET", 401},
+		{"HR", "GET", 403},
+		{"Management", "GET", 403},
+		{"Admin", "POST", 405},
+		{"Finance", "PATCH", 405},
+		{"Keuangan", "DELETE", 405},
+	} {
+		t.Run(tc.role+"/"+tc.method, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, path, nil)
+			if tc.role != "" {
+				r.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: "test"})
+			}
+			w := httptest.NewRecorder()
+			middleware.RequireAuth(financeSession(tc.role), protectedHandler(nil, nil, nil)).ServeHTTP(w, r)
+			if w.Code != tc.status || tc.status == 405 && w.Header().Get("Allow") != "GET" {
+				t.Fatalf("got %d, Allow: %q; want %d", w.Code, w.Header().Get("Allow"), tc.status)
+			}
+		})
+	}
+}
+
 func TestFinanceEntryRouteAccess(t *testing.T) {
 	const base = "/finance/projects/1/entries"
 	for _, tc := range []struct {

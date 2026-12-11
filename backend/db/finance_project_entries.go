@@ -36,6 +36,35 @@ type FinanceProjectEntry struct {
 	Revision      int64  `json:"revision"`
 }
 
+type FinanceCashExpense struct {
+	FinanceProjectEntry
+	ProjectID      int64  `json:"projectId"`
+	ProjectName    string `json:"projectName"`
+	AttachmentType string `json:"-"`
+}
+
+func (db *Database) ListFinanceCashExpenses(ctx context.Context) ([]FinanceCashExpense, error) {
+	rows, err := db.Conn.QueryContext(ctx, `SELECT e.id, e.kind, e.pic_id, to_char(e.entry_date, 'YYYY-MM-DD'),
+		e.sequence, e.item, e.description, e.amount::text, e.attachment IS NOT NULL, e.revision,
+		p.id, p.name, COALESCE(e.attachment_type, '')
+		FROM finance_project_entries e JOIN finance_projects p ON p.id=e.project_id
+		WHERE e.kind IN ('in', 'out') ORDER BY e.entry_date DESC, e.sequence DESC, e.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	entries := []FinanceCashExpense{}
+	for rows.Next() {
+		var e FinanceCashExpense
+		if err := rows.Scan(&e.ID, &e.Kind, &e.PICID, &e.Date, &e.Sequence, &e.Item, &e.Description,
+			&e.Amount, &e.HasAttachment, &e.Revision, &e.ProjectID, &e.ProjectName, &e.AttachmentType); err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	return entries, rows.Err()
+}
+
 const entryColumns = `id, kind, pic_id, to_char(entry_date, 'YYYY-MM-DD'), sequence, item, description, amount::text, attachment IS NOT NULL, revision`
 
 func scanFinanceProjectEntry(row interface{ Scan(...any) error }) (FinanceProjectEntry, error) {

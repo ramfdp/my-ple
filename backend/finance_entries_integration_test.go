@@ -178,6 +178,119 @@ func TestPostgresFinanceEntries(t *testing.T) {
 	if got := strings.TrimSpace(call("GET", other, nil, nil, 200).Body.String()); got != `{"entries":[]}` {
 		t.Fatal(got)
 	}
+	otherEntry := decode(call("POST", other, fields("in", "masuk", "12", "", "", "Other project"), proof, 201))
+	otherPath := fmt.Sprintf("%s/%d", other, otherEntry.ID)
+	const cashExpenses = "/finance/cash-expenses"
+	global := call("GET", cashExpenses, nil, nil, 200)
+	if global.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("cash expenses must be private: %v", global.Header())
+	}
+	var expenses struct {
+		Entries []struct {
+			entry
+			ProjectID      int64
+			ProjectName    string
+			AttachmentName string
+		}
+	}
+	if err := json.Unmarshal(global.Body.Bytes(), &expenses); err != nil {
+		t.Fatalf("invalid global list: %s (%v)", global.Body.String(), err)
+	}
+	expected := map[int64]struct{ projectPath, name, amount string }{
+		out.ID:        {base, "Entry integration test", "9999999999999999.99"},
+		in.ID:         {base, "Entry integration test", "10.00"},
+		otherEntry.ID: {other, "Entry scope integration test", "12.00"},
+	}
+	for _, row := range expenses.Entries {
+		if row.Kind != "in" && row.Kind != "out" {
+			t.Fatalf("non-cash row included: %+v", row)
+		}
+		if want, ok := expected[row.ID]; ok {
+			if row.ProjectName != want.name || fmt.Sprintf("/finance/projects/%d/entries", row.ProjectID) != want.projectPath || row.Amount != want.amount || row.Revision != 1 || !row.HasAttachment || row.AttachmentName != "lampiran.pdf" {
+				t.Fatalf("unexpected global row: %+v", row)
+			}
+			delete(expected, row.ID)
+		}
+	}
+	if len(expected) > 0 {
+		t.Fatalf("cash entries missing from global list: %v", expected)
+	}
+	call("DELETE", otherPath, nil, nil, 204)
+
+	pengeluaran := func(kind, pic, item, description, amount string) [][2]string {
+		return fields(kind, "pengeluaran", amount, pic, item, description)
+	}
+	cashExpense := pengeluaran("out", " PIC-42 ", "ATK", "Pengeluaran KAS", "2.50")
+	added := decode(call("POST", other, cashExpense, proof, 201))
+	addedPath := fmt.Sprintf("%s/%d", other, added.ID)
+	if added.Kind != "out" || added.PICID != "PIC-42" || added.Amount != "2.50" || !added.HasAttachment || added.Revision != 1 {
+		t.Fatalf("unexpected Pengeluaran KAS create: %+v", added)
+	}
+	badDate := pengeluaran("in", "PIC-42", "", "description", "1")
+	badDate[6][1] = "2023-02-29"
+	badSequence := pengeluaran("in", "PIC-42", "", "description", "1")
+	badSequence[7][1] = "0"
+	for _, bad := range []struct {
+		fields [][2]string
+		proof  []byte
+	}{
+		{pengeluaran("out", " ", "ATK", "description", "1"), proof},
+		{pengeluaran("out", "PIC-42", "", "description", "1"), proof},
+		{pengeluaran("out", "PIC-42", "Unknown", "description", "1"), proof},
+		{pengeluaran("in", "PIC-42", "ATK", "description", "1"), proof},
+		{pengeluaran("in", "PIC-42", "", " ", "1"), proof},
+		{pengeluaran("in", "PIC-42", "", "description", "0.00"), proof},
+		{pengeluaran("in", "PIC-42", "", "description", "1.000"), proof},
+		{pengeluaran("in", "PIC-42", "", "description", "1"), nil},
+		{pengeluaran("request", "PIC-42", "ATK", "description", "1"), proof},
+		{badDate, proof},
+		{badSequence, proof},
+	} {
+		call("POST", other, bad.fields, bad.proof, 400)
+	}
+	cashIn := pengeluaran("in", "PIC-43", "", "Pemasukan KAS", "10.09")
+	call("PATCH", fmt.Sprintf("%s/%d", base, added.ID), cashIn, nil, 404)
+	call("PATCH", addedPath, append(cashIn, [2]string{"projectId", "1"}), nil, 400)
+	call("PATCH", addedPath, append(cashIn, [2]string{"checking", "true"}), nil, 400)
+	call("PATCH", addedPath, append(cashIn, [2]string{"picName", "not a field"}), nil, 400)
+	call("PATCH", addedPath, pengeluaran("request", "PIC-42", "ATK", "description", "1"), nil, 400)
+	call("PATCH", fmt.Sprintf("%s/%d", base, req.ID), pengeluaran("request", "PIC-42", "ATK", "description", "1"), nil, 400)
+	call("PATCH", fmt.Sprintf("%s/%d", base, req.ID), cashIn, proof, 400)
+	call("PATCH", addedPath, cashIn, nil, 428, "")
+	crossOrigin := financeEntryRequest(t, "PATCH", addedPath, cashIn, nil)
+	crossOrigin.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
+	crossOrigin.Header.Set("Origin", "https://other.example.invalid")
+	crossOrigin.Header.Set("If-Match", `"1"`)
+	denied := httptest.NewRecorder()
+	handler.ServeHTTP(denied, crossOrigin)
+	if denied.Code != 403 {
+		t.Fatalf("cross-origin Pengeluaran KAS edit: %d", denied.Code)
+	}
+	edited := decode(call("PATCH", addedPath, cashIn, nil, 200))
+	if edited.ID != added.ID || edited.Kind != "in" || edited.Item != "" || edited.PICID != "PIC-43" || edited.Revision != 2 || !edited.HasAttachment {
+		t.Fatalf("unexpected Pengeluaran KAS edit: %+v", edited)
+	}
+	call("PATCH", addedPath, cashExpense, proof, 412, `"1"`)
+	global = call("GET", cashExpenses, nil, nil, 200)
+	expenses.Entries = nil
+	if err := json.Unmarshal(global.Body.Bytes(), &expenses); err != nil {
+		t.Fatal(err)
+	}
+	foundEdit := false
+	for _, row := range expenses.Entries {
+		if row.ID == added.ID {
+			foundEdit = row.entry == edited && fmt.Sprintf("/finance/projects/%d/entries", row.ProjectID) == other
+			break
+		}
+	}
+	if !foundEdit {
+		t.Fatalf("edited entry was not retained in the global list: %s", global.Body.String())
+	}
+	if got := call("GET", addedPath+"/attachment", nil, nil, 200).Body.String(); got != string(proof) {
+		t.Fatalf("proof was not retained: %q", got)
+	}
+	call("DELETE", addedPath, nil, nil, 204)
+
 	outPath, crossPath := fmt.Sprintf("%s/%d", base, out.ID), fmt.Sprintf("%s/%d", other, out.ID)
 	inPath, reqPath := fmt.Sprintf("%s/%d", base, in.ID), fmt.Sprintf("%s/%d", base, req.ID)
 	call("GET", crossPath+"/attachment", nil, nil, 404)
@@ -233,9 +346,11 @@ func TestPostgresFinanceEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("GET", outPath+"/attachment", nil, nil, 403)
+	call("GET", cashExpenses, nil, nil, 403)
 	if _, err := conn.Exec(`UPDATE users SET role_id=(SELECT id FROM roles WHERE name='Finance') WHERE id=$1`, userid); err != nil {
 		t.Fatal(err)
 	}
+	call("GET", cashExpenses, nil, nil, 200)
 	for _, path := range []string{outPath, inPath, reqPath} {
 		call("DELETE", path, nil, nil, 204)
 		call("DELETE", path, nil, nil, 404)

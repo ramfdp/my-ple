@@ -2,7 +2,7 @@ export { items as entryItems } from './cash-requests.ts';
 import { items } from './cash-requests.ts';
 
 export type EntryKind = 'in' | 'out' | 'request';
-export type Source = 'akumulasi' | 'keluar' | 'masuk' | 'rekap';
+export type Source = 'akumulasi' | 'keluar' | 'masuk' | 'rekap' | 'pengeluaran';
 export interface Entry {
   id: number;
   kind: EntryKind;
@@ -38,7 +38,7 @@ export function localDate(date = new Date()) {
 }
 
 function matchesSource(kind: EntryKind, source: Source) {
-  if (source === 'akumulasi') return kind !== 'request';
+  if (source === 'akumulasi' || source === 'pengeluaran') return kind !== 'request';
   return kind === ({ keluar: 'out', masuk: 'in', rekap: 'request' } as const)[source];
 }
 
@@ -77,7 +77,7 @@ export type Draft = Pick<Entry, 'picId' | 'date' | 'item' | 'description' | 'amo
 };
 
 const labels = {
-  picId: 'PIC ID', picName: 'Nama PIC', projectName: 'Nama Project', date: 'Tanggal',
+  uniqueId: 'UniqueID', picId: 'PIC ID', picName: 'Nama PIC', projectName: 'Nama Project', date: 'Tanggal',
   sequence: 'Pengajuan Ke-', month: 'Bulan', kind: 'Jenis', item: 'Item Pengeluaran',
   description: 'Keterangan', amount: 'Nominal', attachment: 'Bukti Transaksi', total: 'Total', balance: 'Saldo'
 };
@@ -85,6 +85,12 @@ type FieldKey = keyof typeof labels;
 
 export function formFields(source: Source, editing: boolean, kind: Draft['kind']) {
   const field = (key: FieldKey, required = false, disabled = false, label = labels[key]) => ({ key, label, required, disabled });
+  if (source === 'pengeluaran') return [
+    ...(editing ? [field('uniqueId', false, true)] : []), field('picId', true),
+    ...(editing ? [field('picName', false, true), field('projectName', false, true)] : [field('projectName', true)]),
+    field('date', true), field('sequence', true), field('month', false, true), field('kind'),
+    ...(kind === 'out' ? [field('item', true)] : []), field('description', true), field('amount', true), field('attachment', true)
+  ];
   const request = source === 'rekap';
   const deck = source === 'keluar' || source === 'masuk';
   return [
@@ -105,7 +111,8 @@ export function formTitle(source: Source, name: string, projectId: number, entry
     akumulasi: `${projectId}. Saldo KAS ${name}`,
     keluar: entryId === undefined ? `Laporan KAS ${name} Form` : String(entryId),
     masuk: `${projectId}. Kas Masuk ${name}`,
-    rekap: `${name} Form`
+    rekap: `${name} Form`,
+    pengeluaran: entryId === undefined ? 'Laporan KAS Form' : String(entryId)
   }[source];
 }
 
@@ -135,7 +142,7 @@ export function entryBody(source: Source, draft: Draft, attachment?: File) {
   const body = new FormData();
   body.set('source', source);
   for (const name of ['kind', 'picId', 'date', 'sequence', 'item', 'description', 'amount'] as const) {
-    body.set(name, String(draft[name] ?? '').trim());
+    body.set(name, source === 'pengeluaran' && name === 'item' && draft.kind === 'in' ? '' : String(draft[name] ?? '').trim());
   }
   if (attachment) body.set('attachment', attachment);
   return body;

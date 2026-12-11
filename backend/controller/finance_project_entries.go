@@ -28,7 +28,7 @@ func readFinanceProjectEntry(w http.ResponseWriter, r *http.Request) (entry db.F
 	if err != nil || media != "multipart/form-data" {
 		return entry, "", nil, "", 400, invalid
 	}
-	limits := map[string]int{"kind": 7, "source": 9, "picId": 120, "date": 10, "sequence": 10,
+	limits := map[string]int{"kind": 7, "source": len("pengeluaran"), "picId": 120, "date": 10, "sequence": 10,
 		"item": 100, "description": 2000, "amount": 19, "attachment": fileLimit}
 	fields := map[string]string{}
 	for {
@@ -91,11 +91,11 @@ func readFinanceProjectEntry(w http.ResponseWriter, r *http.Request) (entry db.F
 	entry.Sequence = int(sequence)
 	kind := entry.Kind
 	if !((source == "rekap" && kind == "request") || (source == "keluar" && kind == "out") ||
-		((source == "akumulasi" || source == "masuk") && (kind == "in" || kind == "out"))) {
+		((source == "akumulasi" || source == "masuk" || source == "pengeluaran") && (kind == "in" || kind == "out"))) {
 		return entry, "", nil, "", 400, "Jenis atau sumber transaksi tidak valid."
 	}
 	creating := r.Method == http.MethodPost
-	if (source == "rekap" || source == "akumulasi") && entry.PICID == "" {
+	if (source == "rekap" || source == "akumulasi" || source == "pengeluaran") && entry.PICID == "" {
 		return entry, "", nil, "", 400, "PIC ID wajib diisi."
 	}
 	if creating && (source == "keluar" || source == "masuk") && entry.PICID != "" {
@@ -123,6 +123,40 @@ func validFinanceProof(data []byte, typ string) bool {
 	default:
 		return false
 	}
+}
+
+func financeAttachmentName(typ string) string {
+	if ext, ok := cashExtensions[typ]; ok {
+		return "lampiran." + ext
+	}
+	return ""
+}
+
+func FinanceCashExpenses(database *db.Database, w http.ResponseWriter, r *http.Request, role string) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !canUseFinance(role) {
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Metode tidak diizinkan."})
+		return
+	}
+	rows, err := database.ListFinanceCashExpenses(r.Context())
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal memproses transaksi."})
+		return
+	}
+	type cashExpense struct {
+		db.FinanceCashExpense
+		AttachmentName string `json:"attachmentName,omitempty"`
+	}
+	entries := make([]cashExpense, 0, len(rows))
+	for _, row := range rows {
+		entries = append(entries, cashExpense{row, financeAttachmentName(row.AttachmentType)})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"entries": entries})
 }
 
 func FinanceProjectEntries(database *db.Database, w http.ResponseWriter, r *http.Request, role, project, path string) {
@@ -193,13 +227,13 @@ func FinanceProjectEntries(database *db.Database, w http.ResponseWriter, r *http
 			var typ string
 			data, typ, err = database.FinanceProjectEntryAttachment(ctx, int64(projectID), int64(entryID))
 			if err == nil {
-				ext, ok := cashExtensions[typ]
-				if !ok {
+				filename := financeAttachmentName(typ)
+				if filename == "" {
 					fail(500, "Gagal memuat lampiran.")
 					return
 				}
 				w.Header().Set("Content-Type", "application/octet-stream")
-				w.Header().Set("Content-Disposition", `attachment; filename="lampiran.`+ext+`"`)
+				w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 				w.Header().Set("X-Content-Type-Options", "nosniff")
 				w.Write(data)
 				return
