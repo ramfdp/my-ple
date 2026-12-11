@@ -55,11 +55,11 @@ test('attachment name filter uses available API metadata only', async () => {
   assert.equal(matchesExpense(expense, '', { attachmentName: 'lampiran.pdf' }), false);
 });
 
-test('the guarded finance route uses the cross-project inbox and per-project entry actions', async () => {
-  const url = new URL('../src/routes/finance-app/pengeluaran-kas/+page.svelte', import.meta.url);
+test('the guarded finance route uses the project-scoped inbox and per-project entry actions', async () => {
+  const url = new URL('../src/routes/finance-app/pengeluaran-kas/ProjectExpenses.svelte', import.meta.url);
   const source = await readFile(url, 'utf8');
   assert.match(source, /\/finance\/cash-expenses/);
-  assert.match(source, /\/finance\/projects/);
+  assert.ok(source.includes('?projectId=${activeProject.id}'));
   assert.match(source, /entryBody\(source,/);
   assert.match(source, /If-Match/);
   assert.match(source, /\.\.\/pengajuan-kas\/inbox\.css/);

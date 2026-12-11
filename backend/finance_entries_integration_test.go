@@ -215,6 +215,11 @@ func TestPostgresFinanceEntries(t *testing.T) {
 	if len(expected) > 0 {
 		t.Fatalf("cash entries missing from global list: %v", expected)
 	}
+	scoped := call("GET", cashExpenses+"?projectId="+strings.Split(other, "/")[3], nil, nil, 200)
+	if err := json.Unmarshal(scoped.Body.Bytes(), &expenses); err != nil || len(expenses.Entries) != 1 || expenses.Entries[0].ID != otherEntry.ID {
+		t.Fatalf("unexpected scoped list: %s (%v)", scoped.Body.String(), err)
+	}
+	call("GET", cashExpenses+"?projectId=bad", nil, nil, 400)
 	call("DELETE", otherPath, nil, nil, 204)
 
 	pengeluaran := func(kind, pic, item, description, amount string) [][2]string {

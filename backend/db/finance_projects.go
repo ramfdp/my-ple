@@ -56,6 +56,9 @@ func (db *Database) DeleteFinanceProject(ctx context.Context, id int64) error {
 	if financeProjectEntryFKViolation(err) {
 		return ErrFinanceProjectHasEntries
 	}
+	if IsCashRequestProjectConstraint(err) {
+		return ErrFinanceProjectHasCashRequests
+	}
 	if financeJournalProjectFKViolation(err) {
 		return ErrFinanceProjectHasJournal
 	}

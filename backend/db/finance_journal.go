@@ -19,7 +19,7 @@ var ErrStaleJournalEntry = errors.New("stale journal entry revision")
 
 func financeJournalProjectFKViolation(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "finance_journal_project_fk"
+	return errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") && pgErr.ConstraintName == "finance_journal_project_fk"
 }
 
 func journalWriteError(err error) error {
@@ -59,8 +59,8 @@ func scanJournalEntry(row interface{ Scan(...any) error }) (JournalEntry, error)
 	return e, err
 }
 
-func (db *Database) ListFinanceJournal(ctx context.Context) ([]JournalEntry, error) {
-	rows, err := db.Conn.QueryContext(ctx, `SELECT `+journalColumns+` FROM finance_journal`+journalProjectJoin+` ORDER BY j.entry_date DESC, j.id DESC`)
+func (db *Database) ListFinanceJournal(ctx context.Context, projectID int64) ([]JournalEntry, error) {
+	rows, err := db.Conn.QueryContext(ctx, `SELECT `+journalColumns+` FROM finance_journal`+journalProjectJoin+` WHERE ($1::integer=0 OR j.project_id=$1) ORDER BY j.entry_date DESC, j.id DESC`, projectID)
 	if err != nil {
 		return nil, err
 	}

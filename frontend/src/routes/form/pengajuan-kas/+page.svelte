@@ -11,6 +11,8 @@
    const form = e.currentTarget as HTMLFormElement, data = new FormData(form);
    const attachment = (form.elements.namedItem('attachment') as HTMLInputElement).files?.[0];
    if (!attachment) data.delete('attachment');
+   const projectId = new URLSearchParams(location.search).get('projectId');
+   if (projectId !== null) data.set('projectId', projectId);
    for (const key of ['picId','sequence','description']) data.set(key,String(data.get(key)).trim());
    error = !data.get('picId') || !data.get('sequence') ? 'Isi PIC ID dan Pengajuan Ke-.' : validationError({item:String(data.get('item')),amount:String(data.get('amount')),attachment});
    if (error) return;

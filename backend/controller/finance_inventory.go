@@ -194,15 +194,12 @@ func FinanceInventory(database *db.Database, w http.ResponseWriter, r *http.Requ
 	case http.MethodGet:
 		if id == 0 {
 			var items []db.InventoryItem
-			var projectID uint64
-			if r.URL.Query().Has("projectId") {
-				projectID, err = strconv.ParseUint(r.URL.Query().Get("projectId"), 10, 31)
-				if err != nil || projectID == 0 {
-					fail(http.StatusBadRequest, "Nama Project tidak valid.")
-					return
-				}
+			projectID, valid := financeProjectFilter(r, false)
+			if !valid {
+				fail(http.StatusBadRequest, "Nama Project tidak valid.")
+				return
 			}
-			items, err = database.ListFinanceInventory(ctx, int64(projectID))
+			items, err = database.ListFinanceInventory(ctx, projectID)
 			result = map[string]any{"items": items}
 		} else {
 			var raw []byte

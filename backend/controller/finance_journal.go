@@ -105,7 +105,12 @@ func FinanceJournal(database *db.Database, w http.ResponseWriter, r *http.Reques
 	switch r.Method {
 	case http.MethodGet:
 		var entries []db.JournalEntry
-		entries, err = database.ListFinanceJournal(ctx)
+		projectID, valid := financeProjectFilter(r, false)
+		if !valid {
+			fail(http.StatusBadRequest, "Nama Project tidak valid.")
+			return
+		}
+		entries, err = database.ListFinanceJournal(ctx, projectID)
 		if err == nil {
 			WriteJSON(w, http.StatusOK, map[string]any{"entries": entries})
 			return

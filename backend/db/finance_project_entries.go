@@ -20,7 +20,7 @@ const financeProjectEntriesFK = "finance_project_entries_project_fk"
 
 func financeProjectEntryFKViolation(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == financeProjectEntriesFK
+	return errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") && pgErr.ConstraintName == financeProjectEntriesFK
 }
 
 type FinanceProjectEntry struct {
@@ -43,12 +43,13 @@ type FinanceCashExpense struct {
 	AttachmentType string `json:"-"`
 }
 
-func (db *Database) ListFinanceCashExpenses(ctx context.Context) ([]FinanceCashExpense, error) {
+func (db *Database) ListFinanceCashExpenses(ctx context.Context, projectID int64) ([]FinanceCashExpense, error) {
 	rows, err := db.Conn.QueryContext(ctx, `SELECT e.id, e.kind, e.pic_id, to_char(e.entry_date, 'YYYY-MM-DD'),
 		e.sequence, e.item, e.description, e.amount::text, e.attachment IS NOT NULL, e.revision,
 		p.id, p.name, COALESCE(e.attachment_type, '')
 		FROM finance_project_entries e JOIN finance_projects p ON p.id=e.project_id
-		WHERE e.kind IN ('in', 'out') ORDER BY e.entry_date DESC, e.sequence DESC, e.id DESC`)
+		WHERE e.kind IN ('in', 'out') AND ($1::integer=0 OR e.project_id=$1)
+		ORDER BY e.entry_date DESC, e.sequence DESC, e.id DESC`, projectID)
 	if err != nil {
 		return nil, err
 	}

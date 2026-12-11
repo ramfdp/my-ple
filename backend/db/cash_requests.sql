@@ -8,3 +8,6 @@ CREATE TABLE IF NOT EXISTS cash_requests (
  attachment_type text NOT NULL CHECK (attachment_type IN ('','application/pdf','image/png','image/jpeg')),
  CHECK ((attachment IS NULL) = (attachment_type = ''))
 );
+ALTER TABLE cash_requests ADD COLUMN IF NOT EXISTS project_id integer
+ CONSTRAINT cash_requests_project_fk REFERENCES finance_projects(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS cash_requests_project_idx ON cash_requests(project_id);

@@ -94,6 +94,22 @@ func readFinanceProject(w http.ResponseWriter, r *http.Request) (name string, im
 	return name, image, ""
 }
 
+func financeProjectFilter(r *http.Request, allowUnassigned bool) (int64, bool) {
+	query := r.URL.Query()
+	ids, present := query["projectId"]
+	if !present {
+		return 0, true
+	}
+	if len(ids) != 1 {
+		return 0, false
+	}
+	if allowUnassigned && ids[0] == "0" {
+		return 0, true
+	}
+	id, err := strconv.ParseUint(ids[0], 10, 31)
+	return int64(id), err == nil && id > 0
+}
+
 func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.Request, role string) {
 	fail := func(code int, msg string) { WriteJSON(w, code, map[string]string{"error": msg}) }
 	w.Header().Set("Cache-Control", "no-store")
@@ -159,6 +175,10 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 	}
 	if errors.Is(err, db.ErrFinanceProjectHasInventory) {
 		fail(409, "Proyek masih memiliki inventaris. Hapus inventaris proyek terlebih dahulu.")
+		return
+	}
+	if errors.Is(err, db.ErrFinanceProjectHasCashRequests) {
+		fail(409, "Proyek masih memiliki pengajuan kas.")
 		return
 	}
 	if errors.Is(err, db.ErrFinanceProjectHasJournal) {

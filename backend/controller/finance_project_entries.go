@@ -143,7 +143,12 @@ func FinanceCashExpenses(database *db.Database, w http.ResponseWriter, r *http.R
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Metode tidak diizinkan."})
 		return
 	}
-	rows, err := database.ListFinanceCashExpenses(r.Context())
+	projectID, valid := financeProjectFilter(r, false)
+	if !valid {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Nama Project tidak valid."})
+		return
+	}
+	rows, err := database.ListFinanceCashExpenses(r.Context(), projectID)
 	if err != nil {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal memproses transaksi."})
 		return

@@ -109,7 +109,11 @@ func TestPostgresFinanceJournalCreateAndList(t *testing.T) {
 		t.Fatalf("unexpected saved entry: %s", raw)
 	}
 	var list struct{ Entries []journalTestEntry }
-	raw = journalTestCall(t, h, "GET", journalPath, "", token, "", 200)
+	empty := journalTestCall(t, h, "GET", journalPath+"?projectId=2147483647", "", token, "", 200)
+	if strings.TrimSpace(empty) != `{"entries":[]}` {
+		t.Fatalf("unexpected entries for another project: %s", empty)
+	}
+	raw = journalTestCall(t, h, "GET", fmt.Sprintf("%s?projectId=%d", journalPath, project.ID), "", token, "", 200)
 	if err := json.Unmarshal([]byte(raw), &list); err != nil {
 		t.Fatal(err)
 	}

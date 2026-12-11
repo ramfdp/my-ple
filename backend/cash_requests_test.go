@@ -78,7 +78,7 @@ func TestPostgresCash(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer conn.Close()
+	t.Cleanup(func() { conn.Close() })
 	conn.SetMaxOpenConns(1)
 	database := db.NewDatabase(conn)
 	for i := 0; i < 2; i++ {
@@ -120,6 +120,9 @@ func TestPostgresCash(t *testing.T) {
 	if !row.HasAttachment || out.Requests[1].HasAttachment || row.Month != "January" || row.Amount != "100.50" || row.PicId != "unverified-PIC" || row.Sequence != 2 || row.Date != "2026-01-15" || row.Item != "ATK" || row.Description != "Notes" {
 		t.Fatal(row)
 	}
+	if result := get("Finance", financeCash+"?projectId=0"); !strings.Contains(result.Body.String(), `"unverified-PIC"`) || result.Code != 200 {
+		t.Fatalf("legacy project filter: %d %s", result.Code, result.Body.String())
+	}
 	path := fmt.Sprintf("%s/%d/attachment", financeCash, row.ID)
 	for _, path := range []string{financeCash, path} {
 		if get("", path).Code != 401 || get("HR", path).Code != 403 || get("Admin", path).Code != 200 {
@@ -136,6 +139,45 @@ func TestPostgresCash(t *testing.T) {
 	for _, p := range []string{publicCash, publicCash + "/1", publicCash + "/1/attachment"} {
 		if serveCash(h, httptest.NewRequest("GET", p, nil)).Code < 400 {
 			t.Fatal(p)
+		}
+	}
+}
+
+func TestPostgresCashProject(t *testing.T) {
+	conn, database, h, token, _ := inventoryTestSetup(t)
+	publicHandler := newHandler(database, "")
+	get := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", path, nil)
+		req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
+		return serveCash(h, req)
+	}
+	project, err := database.CreateFinanceProject(context.Background(), "Cash request scope", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = conn.Exec(`DELETE FROM finance_projects WHERE id=$1`, project.ID) })
+	projectID := fmt.Sprint(project.ID)
+	created := serveCash(publicHandler, cashForm(map[string]string{"projectId": projectID}, nil))
+	if created.Code != 201 {
+		t.Fatalf("create for project: %d %s", created.Code, created.Body.String())
+	}
+	t.Cleanup(func() { _, _ = conn.Exec(`DELETE FROM cash_requests WHERE project_id=$1`, project.ID) })
+	for filter, count := range map[string]int{"?projectId=" + projectID: 1, "?projectId=2147483647": 0} {
+		result := get(financeCash + filter)
+		var list struct{ Requests []db.CashRequest }
+		if err := json.Unmarshal(result.Body.Bytes(), &list); result.Code != 200 || err != nil || len(list.Requests) != count {
+			t.Fatalf("filter %q: %d %s", filter, result.Code, result.Body.String())
+		}
+		if count == 1 && (list.Requests[0].ProjectID == nil || *list.Requests[0].ProjectID != project.ID) {
+			t.Fatalf("wrong project: %s", result.Body.String())
+		}
+	}
+	if result := get(financeCash + "?projectId=invalid"); result.Code != 400 {
+		t.Fatalf("malformed project filter: %d", result.Code)
+	}
+	for _, value := range []string{"0", "wrong", "2147483647"} {
+		if result := serveCash(publicHandler, cashForm(map[string]string{"projectId": value}, nil)); result.Code != 400 {
+			t.Fatalf("invalid project %q: %d %s", value, result.Code, result.Body.String())
 		}
 	}
 }

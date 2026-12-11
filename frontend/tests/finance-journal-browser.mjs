@@ -5,6 +5,7 @@ import { createServer as vite } from 'vite';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const route = '/finance-app/jurnal';
+let publicSubmission = false;
 const path = '/finance/journal';
 const projects = [{ id: 2, name: 'Proyek Alfa' }, { id: 3, name: 'Proyek Beta' }];
 const first = { id: 1, revision: 1, uniqueId: 'alfa1', date: '2026-03-12', projectId: 2, projectName: 'Proyek Alfa', category: 'TEAM', subCategory: 'A', amount: '9007199254740993.01', description: 'Buku' };
@@ -12,7 +13,7 @@ const entries = new Map([[1, first], [2, { ...first, id: 2, uniqueId: 'alfa2', a
 const writes = [], unexpected = [];
 let role = 'Finance', origin, stale = false;
 const api = createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://127.0.0.1');
+  const { pathname, searchParams } = new URL(req.url, 'http://127.0.0.1');
   const send = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(data === undefined ? undefined : JSON.stringify(data));
   if (req.headers.origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -23,6 +24,12 @@ const api = createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, If-Match');
     return send(204);
   }
+  if (pathname === '/public/cash-requests' && req.method === 'POST') {
+    const form = await new Response(req, { headers: req.headers }).formData();
+    assert.equal(form.get('projectId'), '2');
+    publicSubmission = true;
+    return send(201, { status: 'received' });
+  }
   if (!req.headers.cookie?.split('; ').includes('my_ple_session=journal-fixture')) return send(401, {});
   if (pathname === '/auth/me') return send(200, { user: { id: 'fixture', username: 'fixture', name: 'Fixture', role, language: 'en' } });
   if (pathname === '/desktop-push' && req.method === 'GET') return send(200, { publicKey: '' });
@@ -30,7 +37,23 @@ const api = createServer(async (req, res) => {
   if (pathname.startsWith('/notifications')) return send(200, { notifications: [], unreadCount: 0 });
   if (role !== 'Finance') return send(403, {});
   if (pathname === '/finance/projects' && req.method === 'GET') return send(200, { projects });
-  if (pathname === path && req.method === 'GET') return send(200, { entries: [...entries.values()] });
+  if (pathname.startsWith('/finance/projects/')) {
+    const project = projects.find(row => String(row.id) === pathname.split('/').at(-1));
+    return project ? send(200, { project }) : send(404, {});
+  }
+  if (pathname === '/finance/cash-requests') {
+    assert.ok(['0', '2'].includes(searchParams.get('projectId')));
+    return send(200, { requests: [] });
+  }
+  if (pathname === '/finance/cash-expenses') {
+    assert.equal(searchParams.get('projectId'), '3');
+    return send(200, { entries: [] });
+  }
+  if (pathname === path && req.method === 'GET') {
+    const projectId = Number(searchParams.get('projectId'));
+    assert.ok(projectId);
+    return send(200, { entries: [...entries.values()].filter(entry => entry.projectId === projectId) });
+  }
   try {
     const creating = req.method === 'POST';
     const id = creating ? 4 : Number(pathname.split('/')[3]);
@@ -84,6 +107,11 @@ try {
   const edit = name => button(form, name);
 
   assert.equal((await page.goto(`${origin}${route}`)).status(), 200);
+  await page.getByRole('link', { name: 'Proyek Beta' }).click();
+  await chart.getByText('Proyek Beta', { exact: true }).waitFor();
+  assert.equal(await chart.getByText('Proyek Alfa', { exact: true }).count(), 0);
+  await page.getByRole('link', { name: 'Jurnal', exact: true }).click();
+  await page.getByRole('link', { name: 'Proyek Alfa' }).click();
   await chart.getByText('SUM Jumlah', { exact: true }).waitFor();
   await group('Proyek Alfa').waitFor();
   const initialAlfa = await group('Proyek Alfa').innerText();
@@ -103,7 +131,7 @@ try {
   await search.fill('missing');
   await ledger.getByText('No items', { exact: true }).waitFor();
   await button(page, 'Reset Dashboard').click();
-  await chart.getByText('Proyek Beta', { exact: true }).waitFor();
+  assert.equal(await chart.getByText('Proyek Beta', { exact: true }).count(), 0);
   await group('Proyek Alfa').click();
   assert.deepEqual(await ledger.getByRole('columnheader').allTextContents(), ['Bulan', 'Tanggal', 'Nama Project', 'Kategori', 'Jumlah', 'Keterangan']);
   const money = await ledger.getByRole('cell', { name: /9007199254740993|9[.,]007/ }).innerText();
@@ -152,7 +180,7 @@ try {
   await field('UniqueID').fill('alfa1');
   await field('Tanggal').fill('2026-02-02');
   assert.match(await field('Bulan').inputValue(), /^Feb/);
-  await field('Nama Project').selectOption('3');
+  assert.equal(await field('Nama Project').inputValue(), 'Proyek Alfa');
   assert.deepEqual(await field('Kategori').locator('option').allTextContents(), ['Pilih…', 'TEAM', 'OPS DKH + TIM BANDUNG', 'IJAZAH & SKA']);
   await field('Kategori').selectOption('TEAM');
   await field('Jumlah').fill('12.345');
@@ -167,12 +195,12 @@ try {
   await field('UniqueID').fill('new-id');
   await edit('Save').click();
   await form.waitFor({ state: 'hidden' });
-  assert.deepEqual(writes[1], { method: 'POST', revision: undefined, fields: { uniqueId: 'new-id', date: '2026-02-02', projectId: 3, category: 'TEAM', subCategory: 'A', amount: '12.30', description: '' } });
+  assert.deepEqual(writes[1], { method: 'POST', revision: undefined, fields: { uniqueId: 'new-id', date: '2026-02-02', projectId: 2, category: 'TEAM', subCategory: 'A', amount: '12.30', description: '' } });
 
   await button(ledger, 'Expand').click();
   await button(ledger, 'Lihat detail new-id').click();
   await button(detail, 'Edit').click();
-  await field('Nama Project').selectOption('2');
+  assert.equal(await field('Nama Project').inputValue(), 'Proyek Alfa');
   await field('Kategori').selectOption('IJAZAH & SKA');
   assert.equal(await field('Sub Kategori').count(), 0);
   await edit('Save').click();
@@ -197,8 +225,34 @@ try {
 
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.goto(`${origin}/finance-app/pengeluaran-kas`);
+  await page.getByRole('link', { name: 'Proyek Beta' }).click();
+  await page.getByRole('heading', { name: 'Proyek Beta', exact: true }).waitFor();
+  await page.getByText('No items').waitFor();
+  await page.goto(`${origin}/finance-app/pengajuan-kas`);
+  await page.getByRole('link', { name: 'Tanpa proyek' }).click();
+  await page.getByText('No items').waitFor();
+  await page.getByRole('link', { name: 'Pengajuan KAS', exact: true }).click();
+  await page.getByRole('link', { name: 'Proyek Alfa' }).click();
+  await page.getByRole('heading', { name: 'Proyek Alfa', exact: true }).waitFor();
+  await page.getByText('No items').waitFor();
+  const add = page.locator('a[href^="/form/pengajuan-kas"]');
+  assert.equal(await add.getAttribute('href'), '/form/pengajuan-kas?projectId=2');
+  await page.goto(new URL(await add.getAttribute('href'), origin).href);
+  await page.locator('[name="picId"]').fill('PIC-1');
+  await page.locator('[name="date"]').fill('2026-02-02');
+  await page.locator('[name="sequence"]').fill('1');
+  await page.locator('[name="item"]').fill('ATK');
+  await page.locator('[name="amount"]').fill('1000');
+  await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/public/cash-requests') && response.status() === 201),
+    page.locator('button[type="submit"]').click()
+  ]);
+  assert.ok(publicSubmission);
+  await page.goto(`${origin}${route}/2`);
+  await chart.getByText('SUM Jumlah', { exact: true }).waitFor();
   role = 'HR';
-  await page.getByRole('link', { name: 'Finance App', exact: true }).last().click();
+  await page.getByRole('link', { name: 'Jurnal', exact: true }).click();
   await page.getByText('Finance App hanya untuk admin dan tim keuangan.').waitFor();
   assert.equal(await chart.count(), 0);
   assert.equal((await context.request.get(`${origin}${route}`)).status(), 403);

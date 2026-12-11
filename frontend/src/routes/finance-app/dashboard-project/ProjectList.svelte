@@ -1,10 +1,11 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { onMount, tick } from 'svelte';
   import { api } from '$lib/api';
   import { filterProjects, imageError, readImage, type FinanceProject, type ImageFilter } from '$lib/finance-projects';
   import './projects.css';
 
-  let { title, projectBase, manageProjects = false }: { title: string; projectBase: string; manageProjects?: boolean } = $props();
+  let { title, projectBase, manageProjects = false, children }: { title: string; projectBase: string; manageProjects?: boolean; children?: Snippet } = $props();
 
   let projects = $state<FinanceProject[]>([]), loading = $state(true), failed = $state(false);
   let search = $state(''), filter = $state<ImageFilter>('all');
@@ -113,6 +114,7 @@
       </li>
     {/each}
   </ul>{/if}
+  {@render children?.()}
   <button class="project-add" aria-label="Tambah proyek" bind:this={addButton} disabled={loading || failed} onclick={() => open()}>+</button>
   <dialog bind:this={dialog} aria-labelledby="project-dialog-title" onclose={() => focusActions(selected?.id)} oncancel={(e) => { if (saving) e.preventDefault(); }}>
     <form onsubmit={save}>

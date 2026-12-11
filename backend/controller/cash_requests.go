@@ -89,6 +89,10 @@ func PublicCashRequests(database *db.Database) http.Handler {
 			return
 		}
 		if err := database.CreateCashRequest(r.Context(), c, data, typ); err != nil {
+			if db.IsCashRequestProjectConstraint(err) {
+				cashError(w, http.StatusBadRequest)
+				return
+			}
 			cashError(w, 500)
 			return
 		}
@@ -104,7 +108,7 @@ func cashReadStatus(err error) int {
 }
 func parseCash(m *multipart.Reader) (c db.CashRequest, data []byte, typ string, status int) {
 	fields := map[string]string{}
-	limits := map[string]int{"picId": 120, "description": 2000, "sequence": 10, "date": 10, "item": 100, "amount": 19, "attachment": fileLimit}
+	limits := map[string]int{"picId": 120, "projectId": 10, "description": 2000, "sequence": 10, "date": 10, "item": 100, "amount": 19, "attachment": fileLimit}
 	for {
 		part, err := m.NextRawPart()
 		if err == io.EOF {
@@ -160,6 +164,14 @@ func parseCash(m *multipart.Reader) (c db.CashRequest, data []byte, typ string, 
 		}
 		fields[k] = v
 	}
+	if value, present := fields["projectId"]; present {
+		id, err := strconv.ParseUint(value, 10, 31)
+		if err != nil || id == 0 {
+			return c, nil, "", 400
+		}
+		projectID := int64(id)
+		c.ProjectID = &projectID
+	}
 	c.PICID = fields["picId"]
 	c.Description = fields["description"]
 	c.Item = fields["item"]
@@ -186,7 +198,16 @@ func FinanceCashRequests(database *db.Database, w http.ResponseWriter, r *http.R
 	}
 	const path = "/finance/cash-requests"
 	if r.URL.Path == path {
-		rows, err := database.ListCashRequests(r.Context())
+		projectID, valid := financeProjectFilter(r, true)
+		if !valid {
+			cashError(w, http.StatusBadRequest)
+			return
+		}
+		var filter *int64
+		if r.URL.Query().Has("projectId") {
+			filter = &projectID
+		}
+		rows, err := database.ListCashRequests(r.Context(), filter)
 		if err != nil {
 			cashError(w, 500)
 			return

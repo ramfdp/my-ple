@@ -3,13 +3,25 @@ package db
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 //go:embed cash_requests.sql
 var cashRequestsSQL string
 
+var ErrFinanceProjectHasCashRequests = errors.New("finance project has cash requests")
+
+func IsCashRequestProjectConstraint(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") &&
+		pgErr.ConstraintName == "cash_requests_project_fk"
+}
+
 type CashRequest struct {
+	ProjectID     *int64 `json:"projectId,omitempty"`
 	ID            int64  `json:"id"`
 	PICID         string `json:"picId"`
 	Date          string `json:"date"`
@@ -22,11 +34,13 @@ type CashRequest struct {
 }
 
 func (db *Database) CreateCashRequest(ctx context.Context, c CashRequest, data []byte, typ string) error {
-	_, err := db.Conn.ExecContext(ctx, `INSERT INTO cash_requests(pic_id,requested_date,sequence,item,description,amount,attachment,attachment_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, c.PICID, c.Date, c.Sequence, c.Item, c.Description, c.Amount, data, typ)
+	_, err := db.Conn.ExecContext(ctx, `INSERT INTO cash_requests(pic_id,requested_date,sequence,item,description,amount,attachment,attachment_type,project_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, c.PICID, c.Date, c.Sequence, c.Item, c.Description, c.Amount, data, typ, c.ProjectID)
 	return err
 }
-func (db *Database) ListCashRequests(ctx context.Context) ([]CashRequest, error) {
-	rows, err := db.Conn.QueryContext(ctx, `SELECT id,pic_id,requested_date,sequence,item,description,amount::text,attachment IS NOT NULL FROM cash_requests ORDER BY id DESC`)
+func (db *Database) ListCashRequests(ctx context.Context, projectID *int64) ([]CashRequest, error) {
+	rows, err := db.Conn.QueryContext(ctx, `SELECT id,pic_id,requested_date,sequence,item,description,amount::text,attachment IS NOT NULL,project_id
+		FROM cash_requests WHERE ($1::integer IS NULL OR project_id IS NOT DISTINCT FROM NULLIF($1,0))
+		ORDER BY id DESC`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +49,7 @@ func (db *Database) ListCashRequests(ctx context.Context) ([]CashRequest, error)
 	for rows.Next() {
 		var c CashRequest
 		var date time.Time
-		if err := rows.Scan(&c.ID, &c.PICID, &date, &c.Sequence, &c.Item, &c.Description, &c.Amount, &c.HasAttachment); err != nil {
+		if err := rows.Scan(&c.ID, &c.PICID, &date, &c.Sequence, &c.Item, &c.Description, &c.Amount, &c.HasAttachment, &c.ProjectID); err != nil {
 			return nil, err
 		}
 		c.Date = date.Format(time.DateOnly)

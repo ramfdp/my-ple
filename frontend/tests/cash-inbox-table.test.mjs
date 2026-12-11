@@ -18,7 +18,7 @@ test('search and filter use available fields and attachment state',()=>{
   assert.ok(cash.matchesCashRequest(row,'',{sequence:'4',month:'February',item:'ATK',picId:'pic-z'}));
 });
 test('the internal inbox uses the six observed columns in a semantic table',()=>{
- const page=readFileSync(new URL('../src/routes/finance-app/pengajuan-kas/+page.svelte',import.meta.url),'utf8');
+ const page=readFileSync(new URL('../src/routes/finance-app/pengajuan-kas/ProjectRequests.svelte',import.meta.url),'utf8');
  assert.match(page,/<table\b/);
  assert.deepEqual(cash.inboxColumns.map(x=>x.label),['Nama Project','Bulan','Pengajuan Ke-','Item Kebutuhan','Nominal','Keterangan']);
  assert.doesNotMatch(page,/<details>/);
