@@ -134,8 +134,8 @@ export function entryError(source: Source, draft: Draft, attachment?: Pick<File,
   return '';
 }
 
-export function entriesPath(projectId: string, entryId?: number) {
-  return `/finance/projects/${encodeURIComponent(projectId)}/entries${entryId === undefined ? '' : `/${entryId}`}`;
+export function entriesPath(projectId: string, entryId?: number, guest = false) {
+  return `/${guest ? 'guest' : 'finance'}/projects/${encodeURIComponent(projectId)}/entries${entryId === undefined ? '' : `/${entryId}`}`;
 }
 
 export function entryBody(source: Source, draft: Draft, attachment?: File) {

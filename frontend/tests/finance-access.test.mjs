@@ -52,8 +52,30 @@ test('public guest form renders on SSR without the session gate', async () => {
   assert.doesNotMatch(html, /Memeriksa sesi|class="feature-shell"/);
   assert.equal((await get('/finance-app/pengajuan-kas')).status, 303);
 });
+test('tamu dapat membuka halaman masuk proyek tanpa sesi pegawai', async () => {
+  const response = await get('/tamu/proyek/12/masuk');
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Kirim tautan masuk/);
+  assert.doesNotMatch(html, /Memeriksa sesi/);
+  assert.equal((await get('/finance-app/dashboard-project/12')).status, 303);
+});
 test('gangguan autentikasi gagal tertutup', async () => {
   assert.equal((await get('/finance-app', 'down')).status, 503);
+});
+
+test('cookie tamu hanya membuka tampilan proyek tanpa navigasi internal', async () => {
+  const options = { headers: { cookie: 'myhis_guest_12=guest-fixture' }, redirect: 'manual' };
+  const dashboard = await fetch(base + '/tamu/proyek/12', options);
+  assert.equal(dashboard.status, 200);
+  const html = await dashboard.text();
+  assert.match(html, /Keluar dari proyek/);
+  assert.doesNotMatch(html, /href="\/finance-app|class="feature-shell"|Akses tamu<\/summary>/);
+  for (const path of ['/finance-app', '/finance-app/dashboard-project/12', '/finance-app/jurnal']) {
+    const response = await fetch(base + path, options);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), '/');
+  }
 });
 
 for (const slug of ['dashboard-project', 'dashboard-project/1', 'pengajuan-kas', 'pengajuan-kas/1', 'pengajuan-kas/tanpa-proyek', 'pengeluaran-kas', 'pengeluaran-kas/1', 'inventaris-kantor', 'inventaris-kantor/1', 'jurnal', 'jurnal/1']) {

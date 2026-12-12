@@ -1,0 +1,196 @@
+package controller
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"my-ple-backend/db"
+	"my-ple-backend/email"
+	"my-ple-backend/middleware"
+)
+
+// FinanceGuestRoutes registers only the project operations available to external guests.
+func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send func(context.Context, string, string, string) error) *http.ServeMux {
+	mux := http.NewServeMux()
+	fail := func(w http.ResponseWriter, code int, msg string) { WriteJSON(w, code, map[string]string{"error": msg}) }
+	type action func(http.ResponseWriter, *http.Request, int64)
+	handle := func(pattern string, internal bool, run action) {
+		var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			if internal {
+				claims, _ := middleware.GetClaims(r.Context())
+				if !canUseFinance(claims.RoleName) {
+					fail(w, 403, "Akses ditolak.")
+					return
+				}
+			}
+			raw := r.PathValue("project")
+			project, err := strconv.ParseInt(raw, 10, 32)
+			if err != nil || project <= 0 || strconv.FormatInt(project, 10) != raw {
+				fail(w, 404, "Proyek tidak ditemukan.")
+				return
+			}
+			run(w, r, project)
+		})
+		if internal {
+			h = middleware.RequireAuth(database, h)
+		}
+		mux.Handle(pattern, h)
+	}
+	readEmail := func(w http.ResponseWriter, r *http.Request) string {
+		var in struct {
+			Email string `json:"email"`
+		}
+		if !DecodeStrictJSON(w, r, &in) {
+			return ""
+		}
+		address := strings.ToLower(strings.TrimSpace(in.Email))
+		if len(address) > 254 || !email.ValidAddress(address) {
+			fail(w, 400, "Alamat email tidak valid.")
+			return ""
+		}
+		return address
+	}
+	const admin = "/finance/projects/{project}/guests"
+	const guest = "/guest/projects/{project}"
+	handle("GET "+admin, true, func(w http.ResponseWriter, r *http.Request, p int64) {
+		list, err := database.FinanceGuests(r.Context(), p)
+		if err != nil {
+			fail(w, 500, "Gagal memuat tamu.")
+			return
+		}
+		WriteJSON(w, 200, map[string]any{"guests": list})
+	})
+	handle("DELETE "+admin, true, func(w http.ResponseWriter, r *http.Request, p int64) {
+		address := readEmail(w, r)
+		if address == "" {
+			return
+		}
+		if err := database.RevokeFinanceGuest(r.Context(), p, address); err != nil {
+			fail(w, 500, "Gagal mencabut akses.")
+			return
+		}
+		w.WriteHeader(204)
+	})
+	issue := func(internal bool) action {
+		return func(w http.ResponseWriter, r *http.Request, p int64) {
+			address := readEmail(w, r)
+			if address == "" {
+				return
+			}
+			token, hash, err := middleware.NewSessionToken()
+			if err != nil {
+				fail(w, 500, "Gagal membuat tautan.")
+				return
+			}
+			project, err := database.IssueFinanceGuestLink(r.Context(), p, address, hash, internal)
+			if errors.Is(err, sql.ErrNoRows) {
+				if internal {
+					fail(w, 404, "Proyek tidak ditemukan.")
+				} else {
+					w.WriteHeader(204)
+				}
+				return
+			}
+			if err != nil {
+				fail(w, 500, "Gagal membuat tautan.")
+				return
+			}
+			link := fmt.Sprintf("%s/tamu/proyek/%d/masuk#%s", strings.TrimRight(origin, "/"), p, token)
+			if !internal {
+				// Complete the generic response before SMTP so delivery time does not disclose membership.
+				w.WriteHeader(http.StatusNoContent)
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+				defer cancel()
+				if send(ctx, address, project, link) != nil {
+					log.Print("Finance guest login email delivery failed")
+				}
+				return
+			}
+			if err = send(r.Context(), address, project, link); err != nil {
+				fail(w, 502, "Email gagal dikirim. Silakan kirim ulang.")
+				return
+			}
+			w.WriteHeader(204)
+		}
+	}
+	handle("POST "+admin, true, issue(true))
+	handle("POST "+guest+"/request-link", false, issue(false))
+	cookieName := func(p int64) string { return fmt.Sprintf("myhis_guest_%d", p) }
+	cookie := func(w http.ResponseWriter, p int64, value string, age int) {
+		http.SetCookie(w, &http.Cookie{Name: cookieName(p), Value: value, MaxAge: age, Path: "/", HttpOnly: true, Secure: secure || strings.HasPrefix(origin, "https://"), SameSite: http.SameSiteLaxMode})
+	}
+	handle("POST "+guest+"/accept", false, func(w http.ResponseWriter, r *http.Request, p int64) {
+		var in struct {
+			Token string `json:"token"`
+		}
+		if !DecodeStrictJSON(w, r, &in) {
+			return
+		}
+		session, hash, err := middleware.NewSessionToken()
+		if err != nil {
+			fail(w, 500, "Gagal membuat sesi.")
+			return
+		}
+		ok, err := database.AcceptFinanceGuestLink(r.Context(), p, middleware.HashToken(in.Token), hash)
+		if err != nil {
+			fail(w, 500, "Gagal membuat sesi.")
+			return
+		}
+		if !ok {
+			fail(w, 401, "Tautan tidak berlaku.")
+			return
+		}
+		cookie(w, p, session, 86400)
+		w.WriteHeader(204)
+	})
+	handle("POST "+guest+"/logout", false, func(w http.ResponseWriter, r *http.Request, p int64) {
+		if c, err := r.Cookie(cookieName(p)); err == nil {
+			if err := database.EndFinanceGuestSession(r.Context(), p, middleware.HashToken(c.Value)); err != nil {
+				fail(w, 500, "Gagal keluar.")
+				return
+			}
+		}
+		cookie(w, p, "", -1)
+		w.WriteHeader(204)
+	})
+	dashboard := func(w http.ResponseWriter, r *http.Request, p int64) {
+		c, err := r.Cookie(cookieName(p))
+		if err != nil {
+			fail(w, 401, "Sesi tamu diperlukan.")
+			return
+		}
+		project, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value))
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, 401, "Sesi tamu tidak berlaku.")
+			return
+		}
+		if err != nil {
+			fail(w, 503, "Layanan autentikasi tidak tersedia.")
+			return
+		}
+		if r.Pattern == "GET "+guest {
+			WriteJSON(w, 200, map[string]any{"project": project})
+			return
+		}
+		path := "entries"
+		if rest := r.PathValue("entryPath"); rest != "" {
+			path += "/" + rest
+		}
+		serveFinanceProjectEntries(database, w, r, r.PathValue("project"), path)
+	}
+	handle("GET "+guest, false, dashboard)
+	handle(guest+"/entries", false, dashboard)
+	handle(guest+"/entries/{entryPath...}", false, dashboard)
+	return mux
+}

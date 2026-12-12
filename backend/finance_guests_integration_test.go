@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"my-ple-backend/controller"
+	"my-ple-backend/middleware"
+)
+
+func TestPostgresFinanceGuestAccess(t *testing.T) {
+	conn, database, app, staffToken, uid := inventoryTestSetup(t)
+	var lastToken string
+	deliveries := 0
+	smtpDown := false
+	routes := controller.FinanceGuestRoutes(database, inventoryOrigin, true, func(ctx context.Context, to, name, link string) error {
+		deliveries++
+		if smtpDown {
+			return errors.New("SMTP unavailable")
+		}
+		u, err := url.Parse(link)
+		if err != nil || u.Fragment == "" || !strings.HasSuffix(u.Path, "/masuk") || to != "external@example.org" || name == "" {
+			t.Fatalf("invalid invitation")
+		}
+		lastToken = u.Fragment
+		return nil
+	})
+	call := func(h http.Handler, method, path, body string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		r.Header.Set("Content-Type", "application/json")
+		return inventoryTestCall(t, h, r, want)
+	}
+	newProject := func() (int64, string, string) {
+		p, err := database.CreateFinanceProject(context.Background(), "Finance guest test", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			conn.Exec("DELETE FROM finance_project_entries WHERE project_id=$1", p.ID)
+			conn.Exec("DELETE FROM finance_projects WHERE id=$1", p.ID)
+		})
+		return p.ID, fmt.Sprintf("/finance/projects/%d/guests", p.ID), fmt.Sprintf("/guest/projects/%d", p.ID)
+	}
+	id, admin, guest := newProject()
+	_, adminB, guestB := newProject()
+	staff := &http.Cookie{Name: middleware.SessionCookie, Value: staffToken}
+	const body = `{"email":" External@Example.org "}`
+	accept := func(path, token string, want int) *httptest.ResponseRecorder {
+		return call(app, "POST", path+"/accept", fmt.Sprintf(`{"token":%q}`, token), nil, want)
+	}
+	call(app, "POST", admin, body, nil, 401)
+	call(routes, "POST", guest+"/request-link", body, nil, 204)
+	if deliveries != 0 {
+		t.Fatal("uninvited email received link")
+	}
+	smtpDown = true
+	call(routes, "POST", admin, body, staff, 502)
+	smtpDown = false
+	call(routes, "POST", admin, body, staff, 204)
+	expired := lastToken
+	if _, err := conn.Exec("UPDATE finance_project_guests SET link_expires=now() WHERE project_id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	accept(guest, expired, 401)
+	call(routes, "POST", admin, body, staff, 204)
+	if _, err := conn.Exec("UPDATE finance_project_guests SET last_sent=now()-interval '2 minutes' WHERE project_id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	before := deliveries
+	call(routes, "POST", guest+"/request-link", body, nil, 204)
+	call(routes, "POST", guest+"/request-link", body, nil, 204)
+	if deliveries != before+1 {
+		t.Fatal("renewal or cooldown failed")
+	}
+	accept(guestB, lastToken, 401)
+	results := make(chan *httptest.ResponseRecorder, 2)
+	for range 2 {
+		go func() {
+			r := httptest.NewRequest("POST", guest+"/accept", strings.NewReader(fmt.Sprintf(`{"token":%q}`, lastToken)))
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, r)
+			results <- w
+		}()
+	}
+	var c *http.Cookie
+	used := 0
+	for range 2 {
+		w := <-results
+		switch w.Code {
+		case 204:
+			c = w.Result().Cookies()[0]
+		case 401:
+			used++
+		default:
+			t.Fatalf("accept returned %d", w.Code)
+		}
+	}
+	if c == nil || used != 1 || !c.HttpOnly {
+		t.Fatal("link must establish exactly one guest session")
+	}
+	list := call(app, "GET", admin, "", staff, 200).Body.String()
+	if strings.Count(list, "external@example.org") != 1 || !strings.Contains(list, `"accepted":true`) {
+		t.Fatal(list)
+	}
+	call(app, "GET", guest, "", c, 200)
+	call(app, "GET", guestB, "", c, 401)
+	for _, path := range []string{
+		"/auth/me", "/finance/projects", "/finance/journal", "/finance/inventory",
+		"/finance/cash-expenses", "/finance/cash-requests", "/reports", "/ws/notifications",
+	} {
+		call(app, "GET", path, "", c, 401)
+	}
+	// Changing the cookie name to match another project must not transfer the grant.
+	forged := *c
+	forged.Name = "myhis_guest_" + strings.TrimPrefix(guestB, "/guest/projects/")
+	call(app, "GET", guestB+"/entries", "", &forged, 401)
+	call(app, "POST", guestB+"/entries", "{}", &forged, 401)
+	call(app, "DELETE", strings.TrimSuffix(admin, "/guests"), "", c, 401)
+	call(app, "POST", admin, body, c, 401)
+	call(routes, "POST", adminB, body, staff, 204)
+	cookieB := accept(guestB, lastToken, 204).Result().Cookies()[0]
+	proof := []byte("%PDF-1.7\n%%EOF\n")
+	fields := [][2]string{{"kind", "out"}, {"source", "keluar"}, {"amount", "100"}, {"description", "Biaya"}, {"date", "2026-10-01"}, {"sequence", "1"}}
+	entryCall := func(method, path string, proof []byte, revision string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := financeEntryRequest(t, method, path, fields, proof)
+		r.AddCookie(c)
+		if revision != "" {
+			r.Header.Set("If-Match", revision)
+		}
+		return inventoryTestCall(t, app, r, want)
+	}
+	w := entryCall("POST", guest+"/entries", proof, "", 201)
+	var data struct{ Entry struct{ ID int64 } }
+	if err := json.Unmarshal(w.Body.Bytes(), &data); err != nil || data.Entry.ID == 0 {
+		t.Fatal(w.Body.String())
+	}
+	entry := fmt.Sprintf("/entries/%d", data.Entry.ID)
+	call(app, "GET", guest+"/entries", "", c, 200)
+	if got := call(app, "GET", guest+entry+"/attachment", "", c, 200).Body.String(); got != string(proof) {
+		t.Fatal("wrong attachment")
+	}
+	call(app, "GET", guestB+entry+"/attachment", "", cookieB, 404)
+	fields = append(fields, [2]string{"item", "ATK"})
+	entryCall("PATCH", guest+entry, nil, `"1"`, 200)
+	entryCall("DELETE", guest+entry, nil, `"1"`, 412)
+	entryCall("DELETE", guest+entry, nil, `"2"`, 204)
+	call(routes, "POST", admin, body, staff, 204)
+	call(app, "DELETE", admin, body, staff, 204)
+	call(app, "GET", guest+"/entries", "", c, 401)
+	accept(guest, lastToken, 401)
+	call(app, "GET", guestB, "", cookieB, 200)
+	if _, err := conn.Exec("UPDATE finance_project_guests SET session_expires=now() WHERE session_hash=$1", middleware.HashToken(cookieB.Value)); err != nil {
+		t.Fatal(err)
+	}
+	call(app, "GET", guestB, "", cookieB, 401)
+	call(routes, "POST", adminB, body, staff, 204)
+	cookieB = accept(guestB, lastToken, 204).Result().Cookies()[0]
+	call(app, "POST", guestB+"/logout", "", cookieB, 204)
+	call(app, "GET", guestB, "", cookieB, 401)
+	if _, err := conn.Exec("UPDATE users SET role_id=(SELECT id FROM roles WHERE name='HR') WHERE id=$1", uid); err != nil {
+		t.Fatal(err)
+	}
+	call(app, "GET", adminB, "", staff, 403)
+}

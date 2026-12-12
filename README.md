@@ -77,6 +77,19 @@ ZOOM_EMAIL_ENABLED=false
 
 File `.env.testing` tidak masuk Git.
 
+## Undangan tamu Dashboard Proyek
+
+Admin dan tim keuangan dapat mengirim undangan dari **Dashboard Proyek → Akses tamu**.
+Backend memakai SMTP dari `backend/.env` secara default. Jika konfigurasi SMTP berada di
+`.env` pada root proyek, set `BACKEND_ENV_FILE=./.env` di file tersebut. Aktifkan
+`EMAIL_ENABLED=true` dan gunakan `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USERNAME`,
+serta `SMTP_PASSWORD` milik pengirim. Atur `FRONTEND_ORIGIN` pada konfigurasi Compose
+ke URL HTTPS yang dapat dibuka penerima. Setelah mengubah environment, buat ulang
+container backend dengan `docker compose up -d backend`.
+
+Tautan email membawa tamu langsung ke proyek yang mengundangnya. Admin dan tim
+keuangan dapat mencabut akses melalui daftar tamu pada proyek tersebut.
+
 ## Notifikasi desktop
 
 Gunakan HTTPS atau localhost. Untuk setiap lingkungan, buat satu pasangan kunci VAPID P-256 dan simpan di berkas environment privat backend (`backend/.env` atau `BACKEND_ENV_FILE`). Perintah berikut menghasilkan dua baris konfigurasi. Jalankan di terminal privat dan gunakan kembali kunci yang sama setelah restart.

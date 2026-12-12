@@ -171,6 +171,11 @@ func FinanceProjectEntries(database *db.Database, w http.ResponseWriter, r *http
 		fail(403, "Akses ditolak.")
 		return
 	}
+	serveFinanceProjectEntries(database, w, r, project, path)
+}
+
+func serveFinanceProjectEntries(database *db.Database, w http.ResponseWriter, r *http.Request, project, path string) {
+	fail := func(status int, message string) { WriteJSON(w, status, map[string]string{"error": message}) }
 	projectID, err := strconv.ParseUint(project, 10, 31)
 	if err != nil || projectID == 0 {
 		fail(400, "ID proyek tidak valid.")

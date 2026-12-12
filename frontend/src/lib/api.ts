@@ -60,7 +60,9 @@ export class APIError extends Error {
  constructor(message:string, public status:number, public data:Record<string,unknown>){super(message)}
 }
 async function checked(response: Response, fallback: string) {
-	if (response.status === 401) {
+	if (response.status === 401 && typeof window !== 'undefined' && location.pathname.startsWith('/tamu/proyek/')) {
+    if (!location.pathname.endsWith('/masuk')) location.replace(location.pathname.replace(/\/$/, '') + '/masuk');
+  } else if (response.status === 401) {
 		setAuthenticated(null);
 		if (typeof window !== 'undefined' && location.pathname !== '/' && location.pathname !== PUBLIC_CASH_FORM) location.assign('/');
 	}

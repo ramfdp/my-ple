@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 
-const route = '../src/routes/finance-app/dashboard-project/[id]/+page.svelte';
+const route = '../src/routes/finance-app/dashboard-project/ProjectDashboard.svelte';
 const source = readFileSync(new URL(route, import.meta.url), 'utf8');
 
 test('project dashboard mounts backed panels using the scoped entry collection and shared transport', () => {

@@ -38,6 +38,7 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 		go notifications.Relay(contexts[0], os.Getenv("DATABASE_URL"))
 	}
 	protected := middleware.RequireAuth(database, changeEvents(protectedHandler(database, authCtrl, notifications), notifications))
+	guestRoutes := controller.FinanceGuestRoutes(database, corsOrigin, secureCookie, email.SendFinanceGuest)
 	publicCash := controller.PublicCashRequests(database)
 	var aiSnapshot http.Handler
 	var aiImport http.Handler
@@ -107,6 +108,10 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 			return
 		case r.Method == http.MethodPost && r.URL.Path == "/auth/login":
 			authCtrl.Login(w, r)
+			return
+		}
+		if _, pattern := guestRoutes.Handler(r); pattern != "" {
+			guestRoutes.ServeHTTP(w, r)
 			return
 		}
 		protected.ServeHTTP(w, r)

@@ -1,0 +1,26 @@
+package email
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+)
+
+func SendFinanceGuest(ctx context.Context, to, project, link string) error {
+	if !Enabled() {
+		return errors.New("email disabled")
+	}
+	from := os.Getenv("SMTP_FROM")
+	body := fmt.Sprintf("Anda diundang untuk mengelola data kas proyek %s.\n\nBuka tautan ini lalu pilih Masuk ke proyek. Tautan berlaku 30 menit dan hanya dapat digunakan sekali.\n\n%s", project, link)
+	message, err := alternativeMessage(from, to, rand.Text(), "finance-guest.local", "Akses Dashboard Proyek – "+project, body)
+	if err != nil {
+		return err
+	}
+	port := os.Getenv("SMTP_PORT")
+	if port == "" {
+		port = "587"
+	}
+	return sendMessage(ctx, os.Getenv("SMTP_HOST"), port, from, to, message)
+}
