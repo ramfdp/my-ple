@@ -42,6 +42,8 @@ func (s *Service) deliverChange(ctx context.Context, c Change) {
 	query := `SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE u.is_active`
 	args := []any{}
 	switch c.Event {
+	case "finance-guests.changed":
+		query += ` AND lower(trim(r.name)) IN ('finance','keuangan','admin')`
 	case "workspace.changed":
 		query += ` AND EXISTS(SELECT 1 FROM workspace_access a WHERE a.user_id=u.id AND a.division_id=$1)`
 		args = append(args, c.WorkspaceID)

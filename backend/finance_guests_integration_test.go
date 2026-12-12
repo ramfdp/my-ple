@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gorilla/websocket"
 	"my-ple-backend/controller"
 	"my-ple-backend/middleware"
 )
@@ -31,7 +33,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		}
 		lastToken = u.Fragment
 		return nil
-	})
+	}, func(context.Context, int64) {})
 	call := func(h http.Handler, method, path, body string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -55,6 +57,13 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	id, admin, guest := newProject()
 	_, adminB, guestB := newProject()
 	staff := &http.Cookie{Name: middleware.SessionCookie, Value: staffToken}
+	server := httptest.NewServer(app)
+	defer server.Close()
+	socket, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws/notifications", http.Header{"Origin": {inventoryOrigin}, "Cookie": {staff.String()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socket.Close()
 	const body = `{"email":" External@Example.org "}`
 	accept := func(path, token string, want int) *httptest.ResponseRecorder {
 		return call(app, "POST", path+"/accept", fmt.Sprintf(`{"token":%q}`, token), nil, want)
@@ -108,6 +117,11 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	}
 	if c == nil || used != 1 || !c.HttpOnly {
 		t.Fatal("link must establish exactly one guest session")
+	}
+	var event struct{ Event, EntityID string }
+	socket.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if err := socket.ReadJSON(&event); err != nil || event.Event != "finance-guests.changed" || event.EntityID != fmt.Sprint(id) {
+		t.Fatalf("guest acceptance WebSocket event: %+v, %v", event, err)
 	}
 	list := call(app, "GET", admin, "", staff, 200).Body.String()
 	if strings.Count(list, "external@example.org") != 1 || !strings.Contains(list, `"accepted":true`) {

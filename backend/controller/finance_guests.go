@@ -17,7 +17,7 @@ import (
 )
 
 // FinanceGuestRoutes registers only the project operations available to external guests.
-func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send func(context.Context, string, string, string) error) *http.ServeMux {
+func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send func(context.Context, string, string, string) error, guestsChanged func(context.Context, int64)) *http.ServeMux {
 	mux := http.NewServeMux()
 	fail := func(w http.ResponseWriter, code int, msg string) { WriteJSON(w, code, map[string]string{"error": msg}) }
 	type action func(http.ResponseWriter, *http.Request, int64)
@@ -77,6 +77,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			fail(w, 500, "Gagal mencabut akses.")
 			return
 		}
+		guestsChanged(r.Context(), p)
 		w.WriteHeader(204)
 	})
 	issue := func(internal bool) action {
@@ -117,6 +118,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 				}
 				return
 			}
+			guestsChanged(r.Context(), p)
 			if err = send(r.Context(), address, project, link); err != nil {
 				fail(w, 502, "Email gagal dikirim. Silakan kirim ulang.")
 				return
@@ -152,6 +154,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			return
 		}
 		cookie(w, p, session, 86400)
+		guestsChanged(r.Context(), p)
 		w.WriteHeader(204)
 	})
 	handle("POST "+guest+"/logout", false, func(w http.ResponseWriter, r *http.Request, p int64) {

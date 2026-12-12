@@ -38,7 +38,9 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 		go notifications.Relay(contexts[0], os.Getenv("DATABASE_URL"))
 	}
 	protected := middleware.RequireAuth(database, changeEvents(protectedHandler(database, authCtrl, notifications), notifications))
-	guestRoutes := controller.FinanceGuestRoutes(database, corsOrigin, secureCookie, email.SendFinanceGuest)
+	guestRoutes := controller.FinanceGuestRoutes(database, corsOrigin, secureCookie, email.SendFinanceGuest, func(ctx context.Context, project int64) {
+		notifications.Changed(ctx, "finance-guests.changed", 0, strconv.FormatInt(project, 10), 0)
+	})
 	publicCash := controller.PublicCashRequests(database)
 	var aiSnapshot http.Handler
 	var aiImport http.Handler
