@@ -33,7 +33,7 @@
 </script>
 <svelte:head><title>Form Pengajuan KAS · MyHIS</title></svelte:head>
 <main class="cash public-cash"><article class="cash-card">
- <header>{#if project}<a href={`/tamu/proyek/${project.id}/pengajuan-kas`}>? Pengajuan KAS ? {project.name}</a>{:else}<span class="cash-kicker">MyHIS / Finance</span>{/if}<h1>Pengajuan KAS</h1></header>
+ <header>{#if project}<a href={`/tamu/proyek/${project.id}/pengajuan-kas`}>← Pengajuan KAS · {project.name}</a>{:else}<span class="cash-kicker">MyHIS / Finance</span>{/if}<h1>Pengajuan KAS</h1></header>
  {#if success}<section role="status"><h2>Pengajuan berhasil dikirim</h2><p>Tim Finance telah menerima pengajuan Anda.</p></section>
  <button onclick={() => {success=false; date=today();}}>Buat pengajuan baru</button>
  {:else}<p>Isi rincian kebutuhan dana Anda. Kolom bertanda * wajib diisi.</p>

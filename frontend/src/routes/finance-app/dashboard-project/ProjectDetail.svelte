@@ -34,7 +34,7 @@
   <main class="cash-table-inbox">
     <div class="inbox-toolbar"><a href={back}>{title}</a></div>
     {#if loading}
-      <p role="status">Memuat proyek?</p>
+      <p role="status">Memuat proyek…</p>
     {:else}
       <p role="alert">{message}</p>
       <button type="button" onclick={load}>Coba lagi</button>

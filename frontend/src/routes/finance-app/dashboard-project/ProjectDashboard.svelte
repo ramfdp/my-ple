@@ -218,7 +218,7 @@
 <svelte:head><title>{project?.name ?? 'Detail proyek'} | Finance App</title></svelte:head>
 <main class="dashboard-page project-page finance-ledger" data-sveltekit-preload-data="off">
   {#if guest}
-    <a href={`/tamu/proyek/${routeId}`}>? Finance App</a>
+    <a href={`/tamu/proyek/${routeId}`}>← Finance App</a>
   {:else}
     <a href="/finance-app/dashboard-project">← Dashboard Project</a>
   {/if}

@@ -6,7 +6,7 @@
 
 <svelte:head><title>Finance App | MyHIS</title></svelte:head>
 <main class="dashboard-page">
-  <header class="dashboard-header finance-header"><div><h1>Finance App{projectName ? ` ? ${projectName}` : ''}</h1></div></header>
+  <header class="dashboard-header finance-header"><div><h1>Finance App{projectName ? ` · ${projectName}` : ''}</h1></div></header>
   <ul class="dashboard-menu menu-grid finance-gallery" aria-label="Menu Finance App">
     {#each financeMenu as item (item.slug)}
       <li>

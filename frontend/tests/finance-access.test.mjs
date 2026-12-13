@@ -74,6 +74,11 @@ test('cookie tamu hanya membuka tampilan proyek tanpa navigasi internal', async 
   assert.equal(dashboard.status, 200);
   const html = await dashboard.text();
   assert.match(html, /Keluar dari proyek/);
+  assert.match(html, /Finance App · JAKG/);
+  const project = await fetch(base + '/tamu/proyek/12/dashboard-project', options);
+  assert.match(await project.text(), /← Finance App/);
+  const form = await fetch(base + '/tamu/proyek/12/pengajuan-kas/baru', options);
+  assert.match(await form.text(), /← Pengajuan KAS · JAKG/);
   for (const slug of ['dashboard-project', 'pengajuan-kas', 'pengeluaran-kas', 'inventaris-kantor', 'jurnal']) {
     const path = '/tamu/proyek/12/' + slug;
     assert.ok(html.includes('href="'+path+'"'));
