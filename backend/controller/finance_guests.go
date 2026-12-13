@@ -153,7 +153,8 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			fail(w, 401, "Tautan tidak berlaku.")
 			return
 		}
-		cookie(w, p, session, 86400)
+		// Browsers may cap cookie retention. The emailed link can restore access.
+		cookie(w, p, session, 2147483647)
 		guestsChanged(r.Context(), p)
 		w.WriteHeader(204)
 	})

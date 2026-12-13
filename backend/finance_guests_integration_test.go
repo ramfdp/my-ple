@@ -73,15 +73,32 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	if deliveries != 0 {
 		t.Fatal("uninvited email received link")
 	}
+	t.Run("existing guest credentials survive migration", func(t *testing.T) {
+		_, legacyAdmin, legacy := newProject()
+		legacyID := strings.TrimPrefix(legacy, "/guest/projects/")
+		_, err := conn.Exec(`INSERT INTO finance_project_guests
+			(project_id,email,link_hash,link_expires,session_hash,session_expires)
+			VALUES ($1,'legacy@example.org',$2,now()+interval '1 minute',$3,now()+interval '1 minute')`,
+			legacyID, middleware.HashToken("legacy-link"), middleware.HashToken("legacy-session"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := database.Migrate(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		oldCookie := &http.Cookie{Name: "myhis_guest_" + legacyID, Value: "legacy-session"}
+		call(app, "GET", legacy, "", oldCookie, 200)
+		accept(legacy, "legacy-link", 204)
+		accept(legacy, "legacy-link", 204)
+		call(app, "DELETE", legacyAdmin, `{"email":"legacy@example.org"}`, staff, 204)
+		call(app, "GET", legacy, "", oldCookie, 401)
+		accept(legacy, "legacy-link", 401)
+	})
 	smtpDown = true
 	call(routes, "POST", admin, body, staff, 502)
 	smtpDown = false
 	call(routes, "POST", admin, body, staff, 204)
-	expired := lastToken
-	if _, err := conn.Exec("UPDATE finance_project_guests SET link_expires=now() WHERE project_id=$1", id); err != nil {
-		t.Fatal(err)
-	}
-	accept(guest, expired, 401)
+	firstLink := lastToken
 	call(routes, "POST", admin, body, staff, 204)
 	if _, err := conn.Exec("UPDATE finance_project_guests SET last_sent=now()-interval '2 minutes' WHERE project_id=$1", id); err != nil {
 		t.Fatal(err)
@@ -102,26 +119,33 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 			results <- w
 		}()
 	}
-	var c *http.Cookie
-	used := 0
+	var sessions []*http.Cookie
 	for range 2 {
 		w := <-results
-		switch w.Code {
-		case 204:
-			c = w.Result().Cookies()[0]
-		case 401:
-			used++
-		default:
-			t.Fatalf("accept returned %d", w.Code)
+		if w.Code != 204 {
+			t.Fatalf("reuse link: %d", w.Code)
 		}
+		cookie := w.Result().Cookies()[0]
+		if !cookie.HttpOnly || cookie.MaxAge <= 86400 {
+			t.Fatal("guest cookie must persist across visits")
+		}
+		sessions = append(sessions, cookie)
 	}
-	if c == nil || used != 1 || !c.HttpOnly {
-		t.Fatal("link must establish exactly one guest session")
-	}
+	c := sessions[0]
+	call(app, "GET", guest, "", sessions[1], 200)
+	call(app, "POST", guest+"/logout", "", sessions[1], 204)
+	call(app, "GET", guest, "", sessions[1], 401)
+	call(app, "GET", guest, "", c, 200)
+	otherDevice := accept(guest, firstLink, 204).Result().Cookies()[0]
 	var event struct{ Event, EntityID string }
 	socket.SetReadDeadline(time.Now().Add(3 * time.Second))
-	if err := socket.ReadJSON(&event); err != nil || event.Event != "finance-guests.changed" || event.EntityID != fmt.Sprint(id) {
-		t.Fatalf("guest acceptance WebSocket event: %+v, %v", event, err)
+	for event.EntityID != fmt.Sprint(id) {
+		if err := socket.ReadJSON(&event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if event.Event != "finance-guests.changed" {
+		t.Fatalf("guest acceptance WebSocket event: %+v", event)
 	}
 	list := call(app, "GET", admin, "", staff, 200).Body.String()
 	if strings.Count(list, "external@example.org") != 1 || !strings.Contains(list, `"accepted":true`) {
@@ -240,10 +264,12 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	}
 	accept(guest, lastToken, 401)
 	call(app, "GET", guestB, "", cookieB, 200)
-	if _, err := conn.Exec("UPDATE finance_project_guests SET session_expires=now() WHERE session_hash=$1", middleware.HashToken(cookieB.Value)); err != nil {
-		t.Fatal(err)
-	}
-	call(app, "GET", guestB, "", cookieB, 401)
+	call(app, "GET", guest, "", otherDevice, 401)
+	accept(guest, firstLink, 401)
+	call(routes, "POST", admin, body, staff, 204)
+	accept(guest, firstLink, 401)
+	call(app, "GET", guest, "", c, 401)
+	accept(guest, lastToken, 204)
 	call(routes, "POST", adminB, body, staff, 204)
 	cookieB = accept(guestB, lastToken, 204).Result().Cookies()[0]
 	call(app, "POST", guestB+"/logout", "", cookieB, 204)

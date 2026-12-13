@@ -30,33 +30,42 @@ func (db *Database) FinanceGuests(ctx context.Context, project int64) ([]Finance
 	return guests, rows.Err()
 }
 
-// A public request may only refresh an existing grant, at most once per minute.
+// A public resend can issue a link only for an existing member.
 func (db *Database) IssueFinanceGuestLink(ctx context.Context, project int64, address, hash string, internal bool) (string, error) {
-	query := `UPDATE finance_project_guests SET link_hash=$3,link_expires=now()+interval '30 minutes',last_sent=now()
- WHERE project_id=$1 AND email=$2 AND last_sent < now()-interval '1 minute'`
+	grant := `UPDATE finance_project_guests SET last_sent=now()
+        WHERE project_id=$1 AND email=$2 AND last_sent < now()-interval '1 minute'`
 	if internal {
-		query = `INSERT INTO finance_project_guests(project_id,email,link_hash,link_expires,last_sent)
- SELECT id,$2,$3,now()+interval '30 minutes',now() FROM finance_projects WHERE id=$1
- ON CONFLICT(project_id,email) DO UPDATE SET link_hash=excluded.link_hash,link_expires=excluded.link_expires,last_sent=excluded.last_sent`
+		grant = `INSERT INTO finance_project_guests(project_id,email,last_sent)
+            SELECT id,$2,now() FROM finance_projects WHERE id=$1
+            ON CONFLICT(project_id,email) DO UPDATE SET last_sent=excluded.last_sent`
 	}
 	var name string
-	err := db.Conn.QueryRowContext(ctx, query+` RETURNING (SELECT name FROM finance_projects WHERE id=$1)`, project, address, hash).Scan(&name)
+	err := db.Conn.QueryRowContext(ctx, `WITH member AS (`+grant+` RETURNING project_id,email),
+        issued AS (
+          INSERT INTO finance_guest_credentials(token_hash,project_id,email,kind)
+          SELECT $3,project_id,email,'link' FROM member RETURNING project_id
+        ) SELECT p.name FROM issued JOIN finance_projects p ON p.id=issued.project_id`, project, address, hash).Scan(&name)
 	return name, err
 }
 
 func (db *Database) AcceptFinanceGuestLink(ctx context.Context, project int64, linkHash, sessionHash string) (bool, error) {
-	r, err := db.Conn.ExecContext(ctx, `UPDATE finance_project_guests SET link_hash=NULL,link_expires=NULL,accepted=true,session_hash=$3,session_expires=now()+interval '24 hours'
- WHERE project_id=$1 AND link_hash=$2 AND link_expires>now()`, project, linkHash, sessionHash)
+	result, err := db.Conn.ExecContext(ctx, `WITH member AS (
+        UPDATE finance_project_guests g SET accepted=true FROM finance_guest_credentials c
+        WHERE c.token_hash=$2 AND c.kind='link' AND c.project_id=$1
+          AND (g.project_id,g.email)=(c.project_id,c.email)
+        RETURNING g.project_id,g.email
+    ) INSERT INTO finance_guest_credentials(token_hash,project_id,email,kind)
+      SELECT $3,project_id,email,'session' FROM member`, project, linkHash, sessionHash)
 	if err != nil {
 		return false, err
 	}
-	n, err := r.RowsAffected()
+	n, err := result.RowsAffected()
 	return n == 1, err
 }
 
 func (db *Database) FinanceGuestProject(ctx context.Context, project int64, hash string) (FinanceProject, error) {
 	var p FinanceProject
-	err := db.Conn.QueryRowContext(ctx, `SELECT p.id,p.name,p.image FROM finance_projects p JOIN finance_project_guests g ON g.project_id=p.id WHERE p.id=$1 AND g.session_hash=$2 AND g.session_expires>now()`, project, hash).Scan(&p.ID, &p.Name, &p.Image)
+	err := db.Conn.QueryRowContext(ctx, `SELECT p.id,p.name,p.image FROM finance_projects p JOIN finance_guest_credentials c ON c.project_id=p.id WHERE p.id=$1 AND c.token_hash=$2 AND c.kind='session'`, project, hash).Scan(&p.ID, &p.Name, &p.Image)
 	return p, err
 }
 
@@ -66,6 +75,6 @@ func (db *Database) RevokeFinanceGuest(ctx context.Context, project int64, addre
 }
 
 func (db *Database) EndFinanceGuestSession(ctx context.Context, project int64, hash string) error {
-	_, err := db.Conn.ExecContext(ctx, `UPDATE finance_project_guests SET session_hash=NULL,session_expires=NULL WHERE project_id=$1 AND session_hash=$2`, project, hash)
+	_, err := db.Conn.ExecContext(ctx, `DELETE FROM finance_guest_credentials WHERE project_id=$1 AND token_hash=$2 AND kind='session'`, project, hash)
 	return err
 }
