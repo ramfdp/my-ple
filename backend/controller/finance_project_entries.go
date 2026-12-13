@@ -138,12 +138,16 @@ func FinanceCashExpenses(database *db.Database, w http.ResponseWriter, r *http.R
 		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 		return
 	}
+	serveCashExpenses(database, w, r, 0)
+}
+
+func serveCashExpenses(database *db.Database, w http.ResponseWriter, r *http.Request, scope int64) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Metode tidak diizinkan."})
 		return
 	}
-	projectID, valid := financeProjectFilter(r, false)
+	projectID, valid := scopedProjectFilter(r, false, scope)
 	if !valid {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Nama Project tidak valid."})
 		return

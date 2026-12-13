@@ -2,13 +2,14 @@
   import { onMount, tick } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import { api, APIError, apiUrl, upload } from '$lib/api';
-  import { categoryCounts, categoryRail, groupInventory, inventoryBody, inventoryCategories, inventoryError, inventoryPath,
+  import { categoryCounts, categoryRail, groupInventory, inventoryBody, inventoryCategories, inventoryError, inventoryPath as internalPath,
     inventoryPhotoAccept, inventoryRevision, matchInventory, photoError, type InventoryCategory, type InventoryDraft,
     type InventoryFilter, type InventoryItem } from '$lib/finance-inventory';
   import type { FinanceProject } from '$lib/finance-projects';
   import '../pengajuan-kas/inbox.css';
 
-  let { projectId }: { projectId: string } = $props();
+  let { projectId, guest = false }: { projectId: string; guest?: boolean } = $props();
+  let inventoryPath = $derived(guest ? `/guest/projects/${projectId}/inventory` : internalPath);
   let project = $state<FinanceProject>();
   let items = $state<InventoryItem[]>([]);
   let search = $state(''), category = $state<InventoryCategory | ''>('');
@@ -60,7 +61,7 @@
     try {
       const options = { cache: 'no-store' as const, signal: lifetime.signal };
       const { project: activeProject } = await api<{ project: FinanceProject }>(
-        `/finance/projects/${encodeURIComponent(projectId)}`, options);
+        `${guest ? "/guest/projects/" : "/finance/projects/"}${encodeURIComponent(projectId)}`, options);
       const data = await api<{ items: InventoryItem[] }>(`${inventoryPath}?projectId=${activeProject.id}`, options);
       if (!lifetime.signal.aborted) {
         project = activeProject;
@@ -201,7 +202,7 @@
   {#if notice}<p role="status" class="inbox-note">{notice}</p>{/if}
   <div class="inbox-surface">
     <header class="inbox-toolbar">
-      <div class="inbox-actions"><a href="/finance-app/inventaris-kantor">Inventaris Kantor</a><span aria-hidden="true">›</span><h1>{project?.name ?? 'Inventaris Kantor'}</h1></div>
+      <div class="inbox-actions"><a href={guest ? `/tamu/proyek/${projectId}` : "/finance-app/inventaris-kantor"}>{guest ? 'Finance App' : 'Inventaris Kantor'}</a><span aria-hidden="true">›</span><h1>{project?.name ?? 'Inventaris Kantor'}</h1></div>
       <div class="inbox-actions">
         <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openMutation({ mode: 'form' })}><span aria-hidden="true">＋</span> Add</button>
         <button type="button" class="inbox-icon" class:active={filterCount > 0 || !!category} aria-label="Filter" aria-haspopup="dialog" title="Filter" onclick={openFilter}>

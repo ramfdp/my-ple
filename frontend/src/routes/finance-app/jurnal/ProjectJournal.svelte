@@ -3,13 +3,14 @@
   import { api, APIError } from '$lib/api';
   import { monthFor } from '$lib/cash-requests';
   import { localDate, rupiah } from '$lib/finance-dashboard';
-  import { categories, subCategories, groupJournal, journalColumns, journalFilters, journalPath, journalPayload, journalValues, matchesJournal,
+  import { categories, subCategories, groupJournal, journalColumns, journalFilters, journalPath as internalPath, journalPayload, journalValues, matchesJournal,
     type JournalDraft, type JournalEntry, type JournalFilters, type JournalGroup } from '$lib/finance-journal';
   import type { FinanceProject } from '$lib/finance-projects';
   import '../pengajuan-kas/inbox.css';
   import './journal.css';
 
-  let { activeProject }: { activeProject: FinanceProject } = $props();
+  let { activeProject, guest = false }: { activeProject: FinanceProject; guest?: boolean } = $props();
+  let journalPath = $derived(guest ? `/guest/projects/${activeProject.id}/journal` : internalPath);
 
   type Panel = 'chart' | 'table';
   type Modal = { mode: 'filter'; panel: Panel } | { mode: 'form'; entry?: JournalEntry } | { mode: 'delete'; entry: JournalEntry };
@@ -165,7 +166,7 @@
 
 <main class="cash-table-inbox journal" data-sveltekit-preload-data="off">
   <header class="inbox-toolbar journal-heading">
-    <div class="inbox-actions"><a href="/finance-app/jurnal">Jurnal</a><span aria-hidden="true">›</span><h1>{activeProject.name}</h1></div>
+    <div class="inbox-actions"><a href={guest ? `/tamu/proyek/${activeProject.id}` : "/finance-app/jurnal"}>{guest ? 'Finance App' : 'Jurnal'}</a><span aria-hidden="true">›</span><h1>{activeProject.name}</h1></div>
     <div class="inbox-actions journal-top-actions">
       <label class="inbox-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>

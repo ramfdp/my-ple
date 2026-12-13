@@ -77,9 +77,9 @@ func (db *Database) CreateFinanceInventoryItem(ctx context.Context, i InventoryI
 	return item, err
 }
 
-func lockFinanceInventoryItem(ctx context.Context, tx *sql.Tx, id, expected int64) error {
+func lockFinanceInventoryItem(ctx context.Context, tx *sql.Tx, id, expected, scope int64) error {
 	var revision int64
-	if err := tx.QueryRowContext(ctx, `SELECT revision FROM finance_inventory WHERE id=$1 FOR UPDATE`, id).Scan(&revision); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT revision FROM finance_inventory WHERE id=$1 AND ($2::integer=0 OR project_id=$2) FOR UPDATE`, id, scope).Scan(&revision); err != nil {
 		return err
 	}
 	if revision != expected {
@@ -88,13 +88,13 @@ func lockFinanceInventoryItem(ctx context.Context, tx *sql.Tx, id, expected int6
 	return nil
 }
 
-func (db *Database) UpdateFinanceInventoryItem(ctx context.Context, id, expected int64, i InventoryItem, photo []byte, typ string) (InventoryItem, error) {
+func (db *Database) UpdateFinanceInventoryItem(ctx context.Context, id, expected, scope int64, i InventoryItem, photo []byte, typ string) (InventoryItem, error) {
 	tx, err := db.Conn.BeginTx(ctx, nil)
 	if err != nil {
 		return InventoryItem{}, err
 	}
 	defer tx.Rollback()
-	if err := lockFinanceInventoryItem(ctx, tx, id, expected); err != nil {
+	if err := lockFinanceInventoryItem(ctx, tx, id, expected, scope); err != nil {
 		return InventoryItem{}, err
 	}
 	item, err := scanInventoryItem(tx.QueryRowContext(ctx, `WITH saved AS (
@@ -108,13 +108,13 @@ func (db *Database) UpdateFinanceInventoryItem(ctx context.Context, id, expected
 	return item, tx.Commit()
 }
 
-func (db *Database) DeleteFinanceInventoryItem(ctx context.Context, id, expected int64) error {
+func (db *Database) DeleteFinanceInventoryItem(ctx context.Context, id, expected, scope int64) error {
 	tx, err := db.Conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := lockFinanceInventoryItem(ctx, tx, id, expected); err != nil {
+	if err := lockFinanceInventoryItem(ctx, tx, id, expected, scope); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM finance_inventory WHERE id=$1`, id); err != nil {
@@ -123,9 +123,9 @@ func (db *Database) DeleteFinanceInventoryItem(ctx context.Context, id, expected
 	return tx.Commit()
 }
 
-func (db *Database) FinanceInventoryPhoto(ctx context.Context, id int64) ([]byte, string, error) {
+func (db *Database) FinanceInventoryPhoto(ctx context.Context, id, scope int64) ([]byte, string, error) {
 	var photo []byte
 	var typ string
-	err := db.Conn.QueryRowContext(ctx, `SELECT photo, photo_type FROM finance_inventory WHERE id=$1`, id).Scan(&photo, &typ)
+	err := db.Conn.QueryRowContext(ctx, `SELECT photo, photo_type FROM finance_inventory WHERE id=$1 AND ($2::integer=0 OR project_id=$2)`, id, scope).Scan(&photo, &typ)
 	return photo, typ, err
 }

@@ -5,9 +5,9 @@
  import { PUBLIC_CASH_FORM, formatInboxAmount, inboxColumns, matchesCashRequest, type CashRequest, type InboxFilter } from '$lib/cash-requests';
  import './inbox.css';
 
- let { activeProject }: { activeProject?: FinanceProject } = $props();
+ let { activeProject, guest = false }: { activeProject?: FinanceProject; guest?: boolean } = $props();
  const lifetime = new AbortController();
- const endpoint = '/finance/cash-requests';
+ let endpoint = $derived(guest ? `/guest/projects/${activeProject?.id}/cash-requests` : '/finance/cash-requests');
  const filterFields = [['picId','PIC ID','text'],['date','Tanggal','date'],['sequence','Pengajuan Ke-','numeric'],['month','Bulan','select'],['item','Item Kebutuhan','select'],['description','Keterangan','text'],['amount','Nominal','decimal'],['attachment','Lampiran','select']] as const;
  let rows = $state<CashRequest[]>([]), search = $state(''), loading = $state(true), error = $state(''), message = $state(''), manual = $state('');
  let filters = $state<InboxFilter>({}), draft = $state<InboxFilter>({});
@@ -19,7 +19,7 @@
  let detail = $derived(filtered[index]);
  let filterCount = $derived(Object.values(filters).filter(value => value?.trim()).length);
 
- let formPath = $derived(activeProject ? `${PUBLIC_CASH_FORM}?projectId=${activeProject.id}` : PUBLIC_CASH_FORM);
+ let formPath = $derived(guest ? `/tamu/proyek/${activeProject?.id}/pengajuan-kas/baru` : activeProject ? `${PUBLIC_CASH_FORM}?projectId=${activeProject.id}` : PUBLIC_CASH_FORM);
 
  async function load() {
    const { signal } = lifetime;
@@ -69,9 +69,9 @@
  <div class="inbox-surface" class:with-detail={Boolean(detail)}>
   <section class="inbox-list" aria-labelledby="inbox-title">
    <header class="inbox-toolbar">
-    <div class="inbox-actions"><a href="/finance-app/pengajuan-kas">Pengajuan KAS</a><span aria-hidden="true">›</span><h1 id="inbox-title">{activeProject?.name ?? 'Tanpa proyek'}</h1></div>
+    <div class="inbox-actions"><a href={guest ? `/tamu/proyek/${activeProject?.id}` : "/finance-app/pengajuan-kas"}>{guest ? 'Finance App' : 'Pengajuan KAS'}</a><span aria-hidden="true">›</span><h1 id="inbox-title">{activeProject?.name ?? 'Tanpa proyek'}</h1></div>
     <div class="inbox-actions">
-     <a class="inbox-primary" href={formPath} target="_blank" rel="noopener"><span aria-hidden="true">＋</span> Add</a>
+     <a class="inbox-primary" href={formPath} target={guest ? '_self' : '_blank'} rel="noopener"><span aria-hidden="true">＋</span> Add</a>
      <button type="button" class="inbox-icon" class:active={filterCount > 0} aria-label="Filter" aria-haspopup="dialog" title="Filter" onclick={openFilter}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount}<small>{filterCount}</small>{/if}</button>
      <button type="button" class="inbox-icon" class:active={selecting} aria-label={selecting ? 'Cancel Selection' : 'Select Items'} aria-pressed={selecting} title={selecting ? 'Cancel Selection' : 'Select Items'} onclick={toggleSelection}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d={selecting ? 'm8 8 8 8m0-8-8 8' : 'm8 12 3 3 5-6'}/></svg></button>
     </div>

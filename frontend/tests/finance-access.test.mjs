@@ -7,6 +7,10 @@ let api, app, base;
 before(async () => {
   const roles = { finance: 'Finance', lokal: 'Keuangan', admin: 'Admin', hr: 'HR', management: 'Management' };
   api = createServer((req, res) => {
+    if (req.url === '/guest/projects/12') {
+      if (req.headers.cookie !== 'myhis_guest_12=guest-fixture') return res.writeHead(401).end();
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ project: { id: 12, name: 'JAKG', image: '' } }));
+    }
     assert.equal(req.url, '/auth/me');
     const token = /^my_ple_session=([a-z]+)$/.exec(req.headers.cookie ?? '')?.[1];
     if (token === 'down') return res.writeHead(503).end();
@@ -70,6 +74,12 @@ test('cookie tamu hanya membuka tampilan proyek tanpa navigasi internal', async 
   assert.equal(dashboard.status, 200);
   const html = await dashboard.text();
   assert.match(html, /Keluar dari proyek/);
+  for (const slug of ['dashboard-project', 'pengajuan-kas', 'pengeluaran-kas', 'inventaris-kantor', 'jurnal']) {
+    const path = '/tamu/proyek/12/' + slug;
+    assert.ok(html.includes('href="'+path+'"'));
+    assert.equal((await fetch(base + path, options)).status, 200);
+    assert.equal((await fetch(base + path.replace('/12/', '/13/'), options)).status, 303);
+  }
   assert.doesNotMatch(html, /href="\/finance-app|class="feature-shell"|Akses tamu<\/summary>/);
   for (const path of ['/finance-app', '/finance-app/dashboard-project/12', '/finance-app/jurnal']) {
     const response = await fetch(base + path, options);

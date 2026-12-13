@@ -186,6 +186,33 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			WriteJSON(w, 200, map[string]any{"project": project})
 			return
 		}
+		base := "/guest/projects/" + r.PathValue("project")
+		switch r.PathValue("feature") {
+		case "inventory":
+			serveInventory(database, w, r, base+"/inventory", p)
+			return
+		case "journal":
+			serveJournal(database, w, r, base+"/journal", p)
+			return
+		case "cash-expenses":
+			if r.URL.Path != base+"/cash-expenses" {
+				http.NotFound(w, r)
+				return
+			}
+			serveCashExpenses(database, w, r, p)
+			return
+		case "cash-requests":
+			if r.Method == "POST" && r.URL.Path == base+"/cash-requests" {
+				createCashRequest(database, w, r, p)
+				return
+			}
+			serveCashRequests(database, w, r, base+"/cash-requests", p)
+			return
+		case "entries":
+		default:
+			http.NotFound(w, r)
+			return
+		}
 		path := "entries"
 		if rest := r.PathValue("entryPath"); rest != "" {
 			path += "/" + rest
@@ -193,7 +220,15 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 		serveFinanceProjectEntries(database, w, r, r.PathValue("project"), path)
 	}
 	handle("GET "+guest, false, dashboard)
-	handle(guest+"/entries", false, dashboard)
-	handle(guest+"/entries/{entryPath...}", false, dashboard)
+	handle(guest+"/{feature}", false, dashboard)
+	handle(guest+"/{feature}/{entryPath...}", false, dashboard)
 	return mux
+}
+
+func scopedProjectFilter(r *http.Request, unassigned bool, scope int64) (int64, bool) {
+	id, ok := financeProjectFilter(r, unassigned)
+	if scope == 0 {
+		return id, ok
+	}
+	return scope, ok && (!r.URL.Query().Has("projectId") || id == scope)
 }

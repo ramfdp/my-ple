@@ -147,10 +147,15 @@ func FinanceInventory(database *db.Database, w http.ResponseWriter, r *http.Requ
 		fail(403, "Akses ditolak.")
 		return
 	}
+	serveInventory(database, w, r, inventoryPath, 0)
+}
+
+func serveInventory(database *db.Database, w http.ResponseWriter, r *http.Request, base string, scope int64) {
+	fail := func(status int, message string) { WriteJSON(w, status, map[string]string{"error": message}) }
 	allow := []string{http.MethodGet, http.MethodPost}
 	var id uint64
-	if r.URL.Path != inventoryPath {
-		idPart, subpath, hasSubpath := strings.Cut(strings.TrimPrefix(r.URL.Path, inventoryPath+"/"), "/")
+	if r.URL.Path != base {
+		idPart, subpath, hasSubpath := strings.Cut(strings.TrimPrefix(r.URL.Path, base+"/"), "/")
 		if idPart == "" || (hasSubpath && subpath != "photo") {
 			fail(404, "Inventaris tidak ditemukan.")
 			return
@@ -194,7 +199,7 @@ func FinanceInventory(database *db.Database, w http.ResponseWriter, r *http.Requ
 	case http.MethodGet:
 		if id == 0 {
 			var items []db.InventoryItem
-			projectID, valid := financeProjectFilter(r, false)
+			projectID, valid := scopedProjectFilter(r, false, scope)
 			if !valid {
 				fail(http.StatusBadRequest, "Nama Project tidak valid.")
 				return
@@ -204,7 +209,7 @@ func FinanceInventory(database *db.Database, w http.ResponseWriter, r *http.Requ
 		} else {
 			var raw []byte
 			var typ string
-			raw, typ, err = database.FinanceInventoryPhoto(ctx, int64(id))
+			raw, typ, err = database.FinanceInventoryPhoto(ctx, int64(id), scope)
 			if err == nil {
 				ext := inventoryPhotoExtension(typ)
 				if ext == "" || http.DetectContentType(raw) != typ {
@@ -225,15 +230,22 @@ func FinanceInventory(database *db.Database, w http.ResponseWriter, r *http.Requ
 			fail(invalid, message)
 			return
 		}
+		if creating && scope != 0 && item.ProjectID != scope {
+			fail(400, "Proyek tidak sesuai.")
+			return
+		}
 		if creating {
+			if scope != 0 {
+				item.ProjectID = scope
+			}
 			item, err = database.CreateFinanceInventoryItem(ctx, item, photo, typ)
 			status = http.StatusCreated
 		} else {
-			item, err = database.UpdateFinanceInventoryItem(ctx, int64(id), rev, item, photo, typ)
+			item, err = database.UpdateFinanceInventoryItem(ctx, int64(id), rev, scope, item, photo, typ)
 		}
 		result = map[string]any{"item": item}
 	case http.MethodDelete:
-		err = database.DeleteFinanceInventoryItem(ctx, int64(id), rev)
+		err = database.DeleteFinanceInventoryItem(ctx, int64(id), rev, scope)
 		status = http.StatusNoContent
 	}
 	switch {

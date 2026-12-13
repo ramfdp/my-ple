@@ -55,7 +55,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		return p.ID, fmt.Sprintf("/finance/projects/%d/guests", p.ID), fmt.Sprintf("/guest/projects/%d", p.ID)
 	}
 	id, admin, guest := newProject()
-	_, adminB, guestB := newProject()
+	idB, adminB, guestB := newProject()
 	staff := &http.Cookie{Name: middleware.SessionCookie, Value: staffToken}
 	server := httptest.NewServer(app)
 	defer server.Close()
@@ -144,6 +144,67 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	call(app, "POST", admin, body, c, 401)
 	call(routes, "POST", adminB, body, staff, 204)
 	cookieB := accept(guestB, lastToken, 204).Result().Cookies()[0]
+	features := []string{"/inventory", "/journal", "/cash-expenses", "/cash-requests"}
+	for _, feature := range features {
+		call(app, "GET", guest+feature, "", c, 200)
+		call(app, "GET", guest+feature+"?projectId="+fmt.Sprint(idB), "", c, 400)
+		call(app, "GET", guestB+feature, "", c, 401)
+	}
+	mutate := func(r *http.Request, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r.AddCookie(cookie)
+		return inventoryTestCall(t, app, r, want)
+	}
+	readID := func(w *httptest.ResponseRecorder, field string) int64 {
+		t.Helper()
+		var data map[string]struct{ ID int64 }
+		if err := json.Unmarshal(w.Body.Bytes(), &data); err != nil || data[field].ID <= 0 {
+			t.Fatal(w.Body.String())
+		}
+		return data[field].ID
+	}
+	journalBody := func(project int64) string {
+		return fmt.Sprintf(`{"uniqueId":"guest-%d","projectId":%d,"date":"2026-10-01","category":"TEAM","subCategory":"A","amount":"12.50","description":"guest journal"}`, id, project)
+	}
+	call(app, "POST", guest+"/journal", journalBody(idB), c, 400)
+	jid := readID(call(app, "POST", guest+"/journal", journalBody(id), c, 201), "entry")
+	jpath := fmt.Sprintf("/journal/%d", jid)
+	mutate(journalTestRequest("PATCH", guestB+jpath, journalBody(idB), "", inventoryOrigin, `"1"`), cookieB, 404)
+	mutate(journalTestRequest("DELETE", guestB+jpath, "", "", inventoryOrigin, `"1"`), cookieB, 404)
+	mutate(journalTestRequest("PATCH", guest+jpath, journalBody(idB), "", inventoryOrigin, `"1"`), c, 400)
+	mutate(journalTestRequest("PATCH", guest+jpath, journalBody(id), "", inventoryOrigin, `"1"`), c, 200)
+	mutate(journalTestRequest("DELETE", guest+jpath, "", "", inventoryOrigin, `"2"`), c, 204)
+
+	inventory := inventoryTestFields()
+	photo := inventoryTestPNG(t, 1, 1)
+	inventory["projectId"] = fmt.Sprint(idB)
+	mutate(inventoryTestRequest(t, "POST", guest+"/inventory", inventory, photo, "", inventoryOrigin, ""), c, 400)
+	inventory["projectId"] = fmt.Sprint(id)
+	iid := readID(mutate(inventoryTestRequest(t, "POST", guest+"/inventory", inventory, photo, "", inventoryOrigin, ""), c, 201), "item")
+	ipath := fmt.Sprintf("/inventory/%d", iid)
+	delete(inventory, "projectId")
+	call(app, "GET", guestB+ipath+"/photo", "", cookieB, 404)
+	call(app, "GET", guest+ipath+"/photo", "", c, 200)
+	mutate(inventoryTestRequest(t, "PATCH", guestB+ipath, inventory, nil, "", inventoryOrigin, `"1"`), cookieB, 404)
+	mutate(inventoryTestRequest(t, "DELETE", guestB+ipath, nil, nil, "", inventoryOrigin, `"1"`), cookieB, 404)
+	mutate(inventoryTestRequest(t, "PATCH", guest+ipath, inventory, nil, "", inventoryOrigin, `"1"`), c, 200)
+	mutate(inventoryTestRequest(t, "DELETE", guest+ipath, nil, nil, "", inventoryOrigin, `"2"`), c, 204)
+
+	request := [][2]string{{"picId", "Guest"}, {"sequence", "1"}, {"date", "2026-10-01"}, {"item", "ATK"}, {"amount", "12"}}
+	attachment := []byte("%PDF-1.7\n%%EOF")
+	mutate(financeEntryRequest(t, "POST", guest+"/cash-requests", append(request, [2]string{"projectId", fmt.Sprint(idB)}), attachment), c, 400)
+	mutate(financeEntryRequest(t, "POST", guest+"/cash-requests", request, attachment), c, 201)
+	t.Cleanup(func() { conn.Exec("DELETE FROM cash_requests WHERE project_id=$1", id) })
+	var rid int64
+	if err := conn.QueryRow("SELECT id FROM cash_requests WHERE project_id=$1", id).Scan(&rid); err != nil {
+		t.Fatal(err)
+	}
+	apath := fmt.Sprintf("/cash-requests/%d/attachment", rid)
+	call(app, "GET", guest+apath, "", c, 200)
+	call(app, "GET", guestB+apath, "", cookieB, 404)
+	if strings.Contains(call(app, "GET", guestB+"/cash-requests", "", cookieB, 200).Body.String(), `"picId":"Guest"`) {
+		t.Fatal("foreign cash request")
+	}
 	proof := []byte("%PDF-1.7\n%%EOF\n")
 	fields := [][2]string{{"kind", "out"}, {"source", "keluar"}, {"amount", "100"}, {"description", "Biaya"}, {"date", "2026-10-01"}, {"sequence", "1"}}
 	entryCall := func(method, path string, proof []byte, revision string, want int) *httptest.ResponseRecorder {
@@ -173,6 +234,10 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	call(routes, "POST", admin, body, staff, 204)
 	call(app, "DELETE", admin, body, staff, 204)
 	call(app, "GET", guest+"/entries", "", c, 401)
+	for _, feature := range features {
+		call(app, "GET", guest+feature, "", c, 401)
+		call(app, "GET", guestB+feature, "", cookieB, 200)
+	}
 	accept(guest, lastToken, 401)
 	call(app, "GET", guestB, "", cookieB, 200)
 	if _, err := conn.Exec("UPDATE finance_project_guests SET session_expires=now() WHERE session_hash=$1", middleware.HashToken(cookieB.Value)); err != nil {

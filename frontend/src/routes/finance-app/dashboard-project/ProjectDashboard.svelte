@@ -49,13 +49,6 @@
   let error = $state(''), busy = $state(false), notice = $state(''), downloadError = $state('');
   let stale = $state(false);
 
-  async function logout() {
-    try {
-      await api<void>(projectPath(routeId) + '/logout', { method: 'POST' });
-      location.assign(`/tamu/proyek/${routeId}/masuk`);
-    } catch { downloadError = 'Gagal keluar. Silakan coba lagi.'; }
-  }
-
   function reset() {
     search = ''; filters = {}; expanded = undefined; chartMonths = {}; balanceId = undefined;
     selecting = undefined; selectedIds = [];
@@ -225,7 +218,7 @@
 <svelte:head><title>{project?.name ?? 'Detail proyek'} | Finance App</title></svelte:head>
 <main class="dashboard-page project-page finance-ledger" data-sveltekit-preload-data="off">
   {#if guest}
-    <button type="button" onclick={logout}>Keluar dari proyek</button>
+    <a href={`/tamu/proyek/${routeId}`}>? Finance App</a>
   {:else}
     <a href="/finance-app/dashboard-project">← Dashboard Project</a>
   {/if}

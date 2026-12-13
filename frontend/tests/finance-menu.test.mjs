@@ -12,8 +12,8 @@ test('galeri mengikuti urutan kartu REA dan menggunakan route lokal', () => {
     assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
     assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
   }
-  const page = read('../src/routes/finance-app/+page.svelte');
-  assert.match(page, /href=\{`\/finance-app\/\$\{item\.slug\}`\}/);
+  const page = read('../src/routes/finance-app/FinanceGallery.svelte');
+  assert.match(page, /href=\{`\$\{base\}\/\$\{item\.slug\}`\}/);
   assert.match(page, /<img src=\{asset\(`\/finance-app\/\$\{item\.slug\}\.webp`\)\} alt=""/);
   compile(page, { generate: 'server' });
 });

@@ -58,9 +58,9 @@ func (db *Database) ListCashRequests(ctx context.Context, projectID *int64) ([]C
 	}
 	return out, rows.Err()
 }
-func (db *Database) CashAttachment(ctx context.Context, id int64) ([]byte, string, error) {
+func (db *Database) CashAttachment(ctx context.Context, id, scope int64) ([]byte, string, error) {
 	var data []byte
 	var typ string
-	err := db.Conn.QueryRowContext(ctx, `SELECT attachment,attachment_type FROM cash_requests WHERE id=$1 AND attachment IS NOT NULL`, id).Scan(&data, &typ)
+	err := db.Conn.QueryRowContext(ctx, `SELECT attachment,attachment_type FROM cash_requests WHERE id=$1 AND attachment IS NOT NULL AND ($2::integer=0 OR project_id=$2)`, id, scope).Scan(&data, &typ)
 	return data, typ, err
 }

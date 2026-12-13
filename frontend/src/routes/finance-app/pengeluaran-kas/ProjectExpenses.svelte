@@ -7,12 +7,12 @@
   import type { FinanceProject } from '$lib/finance-projects';
   import '../pengajuan-kas/inbox.css';
 
-  let { activeProject }: { activeProject: FinanceProject } = $props();
+  let { activeProject, guest = false }: { activeProject: FinanceProject; guest?: boolean } = $props();
 
   const source = 'pengeluaran';
   const kinds = ['in', 'out'] as const;
   type Modal = { mode: 'filter' } | { mode: 'form'; entry?: CashExpense } | { mode: 'delete'; entry: CashExpense };
-  const entryPath = (entry: CashExpense) => entriesPath(String(entry.projectId), entry.id);
+  const entryPath = (entry: CashExpense) => entriesPath(String(entry.projectId), entry.id, guest);
   const revision = (entry: CashExpense) => ({ 'If-Match': `"${entry.revision}"` });
   const blank = (): Draft => ({ kind: '', picId: '', date: '', sequence: undefined, item: '', description: '', amount: '' });
 
@@ -41,7 +41,7 @@
   async function load() {
     loadError = ''; loading = true;
     try {
-      const result = await api<{ entries: CashExpense[] }>(`/finance/cash-expenses?projectId=${activeProject.id}`, { cache: 'no-store', signal: lifetime.signal });
+      const result = await api<{ entries: CashExpense[] }>(`${guest ? `/guest/projects/${activeProject.id}` : "/finance"}/cash-expenses?projectId=${activeProject.id}`, { cache: 'no-store', signal: lifetime.signal });
       if (lifetime.signal.aborted) return false;
       rows = result.entries;
       const ids = new Set(rows.map(row => row.id));
@@ -122,7 +122,7 @@
     if (error) return;
     busy = true; notice = '';
     try {
-      await upload(entriesPath(String(target), entry?.id), entryBody(source, draft, file),
+      await upload(entriesPath(String(target), entry?.id, guest), entryBody(source, draft, file),
         entry ? 'PATCH' : 'POST', entry ? revision(entry) : undefined);
       if (lifetime.signal.aborted) return;
       closeModal();
@@ -162,7 +162,7 @@
   <div class="inbox-surface" class:with-detail={Boolean(detail)}>
     <section class="inbox-list" aria-labelledby="expense-title">
       <header class="inbox-toolbar">
-        <div class="inbox-actions"><a href="/finance-app/pengeluaran-kas">Pengeluaran KAS</a><span aria-hidden="true">›</span><h1 id="expense-title">{activeProject.name}</h1></div>
+        <div class="inbox-actions"><a href={guest ? `/tamu/proyek/${activeProject.id}` : "/finance-app/pengeluaran-kas"}>{guest ? 'Finance App' : 'Pengeluaran KAS'}</a><span aria-hidden="true">›</span><h1 id="expense-title">{activeProject.name}</h1></div>
         <div class="inbox-actions">
           <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openForm()}><span aria-hidden="true">＋</span> Add</button>
           <button type="button" class="inbox-icon" class:active={filterCount > 0} aria-label="Filter" aria-haspopup="dialog" title="Filter" disabled={busy} onclick={openFilter}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount}<small>{filterCount}</small>{/if}</button>

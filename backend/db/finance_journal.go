@@ -86,14 +86,14 @@ func (db *Database) CreateFinanceJournalEntry(ctx context.Context, f JournalFiel
 	return entry, journalWriteError(err)
 }
 
-func (db *Database) changeFinanceJournalEntry(ctx context.Context, id, expected int64, change func(*sql.Tx) error) error {
+func (db *Database) changeFinanceJournalEntry(ctx context.Context, id, expected, scope int64, change func(*sql.Tx) error) error {
 	tx, err := db.Conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	var revision int64
-	if err := tx.QueryRowContext(ctx, `SELECT revision FROM finance_journal WHERE id=$1 FOR UPDATE`, id).Scan(&revision); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT revision FROM finance_journal WHERE id=$1 AND ($2::integer=0 OR project_id=$2) FOR UPDATE`, id, scope).Scan(&revision); err != nil {
 		return err
 	}
 	if revision != expected {
@@ -105,9 +105,9 @@ func (db *Database) changeFinanceJournalEntry(ctx context.Context, id, expected 
 	return tx.Commit()
 }
 
-func (db *Database) UpdateFinanceJournalEntry(ctx context.Context, id, expected int64, f JournalFields) (JournalEntry, error) {
+func (db *Database) UpdateFinanceJournalEntry(ctx context.Context, id, expected, scope int64, f JournalFields) (JournalEntry, error) {
 	var entry JournalEntry
-	err := db.changeFinanceJournalEntry(ctx, id, expected, func(tx *sql.Tx) error {
+	err := db.changeFinanceJournalEntry(ctx, id, expected, scope, func(tx *sql.Tx) error {
 		var err error
 		entry, err = scanJournalEntry(tx.QueryRowContext(ctx, `UPDATE finance_journal j SET
             unique_id=$2, entry_date=$3::date, project_id=p.id, category=$5, sub_category=$6,
@@ -120,8 +120,8 @@ func (db *Database) UpdateFinanceJournalEntry(ctx context.Context, id, expected 
 	return entry, err
 }
 
-func (db *Database) DeleteFinanceJournalEntry(ctx context.Context, id, expected int64) error {
-	return db.changeFinanceJournalEntry(ctx, id, expected, func(tx *sql.Tx) error {
+func (db *Database) DeleteFinanceJournalEntry(ctx context.Context, id, expected, scope int64) error {
+	return db.changeFinanceJournalEntry(ctx, id, expected, scope, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM finance_journal WHERE id=$1`, id)
 		return err
 	})

@@ -64,7 +64,11 @@ func FinanceJournal(database *db.Database, w http.ResponseWriter, r *http.Reques
 		fail(http.StatusForbidden, "Akses ditolak.")
 		return
 	}
-	const path = "/finance/journal"
+	serveJournal(database, w, r, "/finance/journal", 0)
+}
+
+func serveJournal(database *db.Database, w http.ResponseWriter, r *http.Request, path string, scope int64) {
+	fail := func(status int, message string) { WriteJSON(w, status, map[string]string{"error": message}) }
 	var id, revision int64
 	if r.URL.Path == path {
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -105,7 +109,7 @@ func FinanceJournal(database *db.Database, w http.ResponseWriter, r *http.Reques
 	switch r.Method {
 	case http.MethodGet:
 		var entries []db.JournalEntry
-		projectID, valid := financeProjectFilter(r, false)
+		projectID, valid := scopedProjectFilter(r, false, scope)
 		if !valid {
 			fail(http.StatusBadRequest, "Nama Project tidak valid.")
 			return
@@ -121,20 +125,27 @@ func FinanceJournal(database *db.Database, w http.ResponseWriter, r *http.Reques
 			fail(invalid, message)
 			return
 		}
+		if scope != 0 && fields.ProjectID != scope {
+			fail(400, "Proyek tidak sesuai.")
+			return
+		}
+		if scope != 0 {
+			fields.ProjectID = scope
+		}
 		var entry db.JournalEntry
 		status := http.StatusCreated
 		if r.Method == http.MethodPost {
 			entry, err = database.CreateFinanceJournalEntry(ctx, fields)
 		} else {
 			status = http.StatusOK
-			entry, err = database.UpdateFinanceJournalEntry(ctx, id, revision, fields)
+			entry, err = database.UpdateFinanceJournalEntry(ctx, id, revision, scope, fields)
 		}
 		if err == nil {
 			WriteJSON(w, status, map[string]any{"entry": entry})
 			return
 		}
 	case http.MethodDelete:
-		err = database.DeleteFinanceJournalEntry(ctx, id, revision)
+		err = database.DeleteFinanceJournalEntry(ctx, id, revision, scope)
 		if err == nil {
 			w.WriteHeader(http.StatusNoContent)
 			return

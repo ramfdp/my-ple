@@ -69,35 +69,46 @@ func PublicCashRequests(database *db.Database) http.Handler {
 			cashError(w, 429)
 			return
 		}
-		if r.ContentLength > bodyLimit {
-			cashError(w, 413)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
-		m, err := r.MultipartReader()
-		if err != nil || !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data;") {
+		createCashRequest(database, w, r, 0)
+	})
+}
+
+func createCashRequest(database *db.Database, w http.ResponseWriter, r *http.Request, scope int64) {
+	if r.ContentLength > bodyLimit {
+		cashError(w, 413)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
+	m, err := r.MultipartReader()
+	if err != nil || !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data;") {
+		cashError(w, 400)
+		return
+	}
+	c, data, typ, status := parseCash(m)
+	if status != 0 {
+		cashError(w, status)
+		return
+	}
+	if _, err = io.Copy(io.Discard, r.Body); err != nil {
+		cashError(w, cashReadStatus(err))
+		return
+	}
+	if scope != 0 {
+		if c.ProjectID != nil && *c.ProjectID != scope {
 			cashError(w, 400)
 			return
 		}
-		c, data, typ, status := parseCash(m)
-		if status != 0 {
-			cashError(w, status)
+		c.ProjectID = &scope
+	}
+	if err := database.CreateCashRequest(r.Context(), c, data, typ); err != nil {
+		if db.IsCashRequestProjectConstraint(err) {
+			cashError(w, http.StatusBadRequest)
 			return
 		}
-		if _, err = io.Copy(io.Discard, r.Body); err != nil {
-			cashError(w, cashReadStatus(err))
-			return
-		}
-		if err := database.CreateCashRequest(r.Context(), c, data, typ); err != nil {
-			if db.IsCashRequestProjectConstraint(err) {
-				cashError(w, http.StatusBadRequest)
-				return
-			}
-			cashError(w, 500)
-			return
-		}
-		WriteJSON(w, 201, map[string]string{"status": "received"})
-	})
+		cashError(w, 500)
+		return
+	}
+	WriteJSON(w, 201, map[string]string{"status": "received"})
 }
 func cashReadStatus(err error) int {
 	var max *http.MaxBytesError
@@ -191,20 +202,24 @@ func FinanceCashRequests(database *db.Database, w http.ResponseWriter, r *http.R
 		cashError(w, 403)
 		return
 	}
+	serveCashRequests(database, w, r, "/finance/cash-requests", 0)
+}
+
+func serveCashRequests(database *db.Database, w http.ResponseWriter, r *http.Request, base string, scope int64) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
 		cashError(w, 405)
 		return
 	}
-	const path = "/finance/cash-requests"
+	path := base
 	if r.URL.Path == path {
-		projectID, valid := financeProjectFilter(r, true)
+		projectID, valid := scopedProjectFilter(r, true, scope)
 		if !valid {
 			cashError(w, http.StatusBadRequest)
 			return
 		}
 		var filter *int64
-		if r.URL.Query().Has("projectId") {
+		if scope != 0 || r.URL.Query().Has("projectId") {
 			filter = &projectID
 		}
 		rows, err := database.ListCashRequests(r.Context(), filter)
@@ -221,7 +236,7 @@ func FinanceCashRequests(database *db.Database, w http.ResponseWriter, r *http.R
 		cashError(w, 404)
 		return
 	}
-	data, typ, err := database.CashAttachment(r.Context(), int64(id))
+	data, typ, err := database.CashAttachment(r.Context(), int64(id), scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		cashError(w, 404)
 		return

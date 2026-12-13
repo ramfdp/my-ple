@@ -61,7 +61,7 @@ export class APIError extends Error {
 }
 async function checked(response: Response, fallback: string) {
 	if (response.status === 401 && typeof window !== 'undefined' && location.pathname.startsWith('/tamu/proyek/')) {
-    if (!location.pathname.endsWith('/masuk')) location.replace(location.pathname.replace(/\/$/, '') + '/masuk');
+    if (!location.pathname.endsWith('/masuk')) location.replace(location.pathname.split('/').slice(0, 4).join('/') + '/masuk');
   } else if (response.status === 401) {
 		setAuthenticated(null);
 		if (typeof window !== 'undefined' && location.pathname !== '/' && location.pathname !== PUBLIC_CASH_FORM) location.assign('/');
