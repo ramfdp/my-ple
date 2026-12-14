@@ -44,19 +44,38 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 		}
 		mux.Handle(pattern, h)
 	}
-	readEmail := func(w http.ResponseWriter, r *http.Request) string {
-		var in struct {
-			Email string `json:"email"`
+	readEmail := func(w http.ResponseWriter, r *http.Request, invite bool) (string, string) {
+		var address, pic string
+		if invite {
+			var in struct {
+				Email string `json:"email"`
+				PIC   string `json:"pic_code"`
+			}
+			if !DecodeStrictJSON(w, r, &in) {
+				return "", ""
+			}
+			address, pic = in.Email, in.PIC
+			for _, digit := range pic {
+				if digit < '0' || digit > '9' {
+					fail(w, 400, "Kode PIC harus berupa angka.")
+					return "", ""
+				}
+			}
+		} else {
+			var in struct {
+				Email string `json:"email"`
+			}
+			if !DecodeStrictJSON(w, r, &in) {
+				return "", ""
+			}
+			address = in.Email
 		}
-		if !DecodeStrictJSON(w, r, &in) {
-			return ""
-		}
-		address := strings.ToLower(strings.TrimSpace(in.Email))
+		address = strings.ToLower(strings.TrimSpace(address))
 		if len(address) > 254 || !email.ValidAddress(address) {
 			fail(w, 400, "Alamat email tidak valid.")
-			return ""
+			return "", ""
 		}
-		return address
+		return address, pic
 	}
 	const admin = "/finance/projects/{project}/guests"
 	const guest = "/guest/projects/{project}"
@@ -69,7 +88,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 		WriteJSON(w, 200, map[string]any{"guests": list})
 	})
 	handle("DELETE "+admin, true, func(w http.ResponseWriter, r *http.Request, p int64) {
-		address := readEmail(w, r)
+		address, _ := readEmail(w, r, false)
 		if address == "" {
 			return
 		}
@@ -82,7 +101,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 	})
 	issue := func(internal bool) action {
 		return func(w http.ResponseWriter, r *http.Request, p int64) {
-			address := readEmail(w, r)
+			address, pic := readEmail(w, r, internal)
 			if address == "" {
 				return
 			}
@@ -91,7 +110,11 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 				fail(w, 500, "Gagal membuat tautan.")
 				return
 			}
-			project, err := database.IssueFinanceGuestLink(r.Context(), p, address, hash, internal)
+			project, guestName, err := database.IssueFinanceGuestLink(r.Context(), p, address, hash, pic, internal)
+			if errors.Is(err, db.ErrGuestPICRequired) {
+				fail(w, 400, "Kode PIC wajib diisi.")
+				return
+			}
 			if errors.Is(err, sql.ErrNoRows) {
 				if internal {
 					fail(w, 404, "Proyek tidak ditemukan.")
@@ -123,7 +146,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 				fail(w, 502, "Email gagal dikirim. Silakan kirim ulang.")
 				return
 			}
-			w.WriteHeader(204)
+			WriteJSON(w, 200, map[string]string{"guest_name": guestName})
 		}
 	}
 	handle("POST "+admin, true, issue(true))
@@ -174,7 +197,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			fail(w, 401, "Sesi tamu diperlukan.")
 			return
 		}
-		project, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value))
+		project, guestName, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value))
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "Sesi tamu tidak berlaku.")
 			return
@@ -184,7 +207,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			return
 		}
 		if r.Pattern == "GET "+guest {
-			WriteJSON(w, 200, map[string]any{"project": project})
+			WriteJSON(w, 200, map[string]any{"project": project, "guest_name": guestName})
 			return
 		}
 		base := "/guest/projects/" + r.PathValue("project")

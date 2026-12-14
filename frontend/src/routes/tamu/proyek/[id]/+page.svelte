@@ -14,6 +14,7 @@
 
 {#if data.project}
   <FinanceGallery base={`/tamu/proyek/${data.project.id}`} projectName={data.project.name} />
+  {#if data.guestName}<p>Tamu: {data.guestName}</p>{/if}
   <button onclick={() => data.project && logout(data.project.id)}>Keluar dari proyek</button>
   {#if failure}<p role="alert">{failure}</p>{/if}
 {/if}

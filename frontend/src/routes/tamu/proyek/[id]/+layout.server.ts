@@ -17,6 +17,6 @@ export const load: LayoutServerLoad = async ({ params, cookies, url, setHeaders 
   }).catch(() => error(503, 'Layanan akses proyek tidak tersedia.'));
   if (response.status === 401) redirect(303, home + '/masuk');
   if (!response.ok) error(503, 'Proyek tidak dapat dimuat.');
-  const { project }: { project: FinanceProject } = await response.json();
-  return { project };
+  const { project, guest_name }: { project: FinanceProject; guest_name?: string } = await response.json();
+  return { project, guestName: guest_name?.trim() };
 };

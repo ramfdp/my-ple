@@ -9,7 +9,7 @@ before(async () => {
   api = createServer((req, res) => {
     if (req.url === '/guest/projects/12') {
       if (req.headers.cookie !== 'myhis_guest_12=guest-fixture') return res.writeHead(401).end();
-      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ project: { id: 12, name: 'JAKG', image: '' } }));
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ guest_name: '44312_504/merapi_1', project: { id: 12, name: 'JAKG', image: '' } }));
     }
     assert.equal(req.url, '/auth/me');
     const token = /^my_ple_session=([a-z]+)$/.exec(req.headers.cookie ?? '')?.[1];
@@ -73,6 +73,7 @@ test('cookie tamu hanya membuka tampilan proyek tanpa navigasi internal', async 
   const dashboard = await fetch(base + '/tamu/proyek/12', options);
   assert.equal(dashboard.status, 200);
   const html = await dashboard.text();
+  assert.match(html, /Tamu: 44312_504\/merapi_1</);
   assert.match(html, /Keluar dari proyek/);
   assert.match(html, /Finance App · JAKG/);
   const project = await fetch(base + '/tamu/proyek/12/dashboard-project', options);

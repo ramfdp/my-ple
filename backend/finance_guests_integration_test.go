@@ -64,6 +64,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer socket.Close()
+	const invite = `{"email":" External@Example.org ","pic_code":"007"}`
 	const body = `{"email":" External@Example.org "}`
 	accept := func(path, token string, want int) *httptest.ResponseRecorder {
 		return call(app, "POST", path+"/accept", fmt.Sprintf(`{"token":%q}`, token), nil, want)
@@ -87,19 +88,25 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 			t.Fatal(err)
 		}
 		oldCookie := &http.Cookie{Name: "myhis_guest_" + legacyID, Value: "legacy-session"}
-		call(app, "GET", legacy, "", oldCookie, 200)
+		if got := call(app, "GET", legacy, "", oldCookie, 200).Body.String(); !strings.Contains(got, `"guest_name":"legacy@example.org"`) {
+			t.Fatal(got)
+		}
 		accept(legacy, "legacy-link", 204)
 		accept(legacy, "legacy-link", 204)
 		call(app, "DELETE", legacyAdmin, `{"email":"legacy@example.org"}`, staff, 204)
 		call(app, "GET", legacy, "", oldCookie, 401)
 		accept(legacy, "legacy-link", 401)
 	})
+	call(routes, "POST", admin, body, staff, 400)
+	for _, bad := range []string{`"12a"`, `12`, `" 12"`, `null`, `""`, `"１２"`} {
+		call(routes, "POST", admin, `{"email":"external@example.org","pic_code":`+bad+`}`, staff, 400)
+	}
 	smtpDown = true
-	call(routes, "POST", admin, body, staff, 502)
+	call(routes, "POST", admin, invite, staff, 502)
 	smtpDown = false
-	call(routes, "POST", admin, body, staff, 204)
+	call(routes, "POST", admin, invite, staff, 200)
 	firstLink := lastToken
-	call(routes, "POST", admin, body, staff, 204)
+	call(routes, "POST", admin, invite, staff, 200)
 	if _, err := conn.Exec("UPDATE finance_project_guests SET last_sent=now()-interval '2 minutes' WHERE project_id=$1", id); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +155,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		t.Fatalf("guest acceptance WebSocket event: %+v", event)
 	}
 	list := call(app, "GET", admin, "", staff, 200).Body.String()
-	if strings.Count(list, "external@example.org") != 1 || !strings.Contains(list, `"accepted":true`) {
+	if !strings.Contains(list, `"guest_name":"007_Finance guest test_1"`) || strings.Count(list, "external@example.org") != 1 || !strings.Contains(list, `"accepted":true`) {
 		t.Fatal(list)
 	}
 	call(app, "GET", guest, "", c, 200)
@@ -166,7 +173,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	call(app, "POST", guestB+"/entries", "{}", &forged, 401)
 	call(app, "DELETE", strings.TrimSuffix(admin, "/guests"), "", c, 401)
 	call(app, "POST", admin, body, c, 401)
-	call(routes, "POST", adminB, body, staff, 204)
+	call(routes, "POST", adminB, invite, staff, 200)
 	cookieB := accept(guestB, lastToken, 204).Result().Cookies()[0]
 	features := []string{"/inventory", "/journal", "/cash-expenses", "/cash-requests"}
 	for _, feature := range features {
@@ -255,7 +262,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	entryCall("PATCH", guest+entry, nil, `"1"`, 200)
 	entryCall("DELETE", guest+entry, nil, `"1"`, 412)
 	entryCall("DELETE", guest+entry, nil, `"2"`, 204)
-	call(routes, "POST", admin, body, staff, 204)
+	call(routes, "POST", admin, invite, staff, 200)
 	call(app, "DELETE", admin, body, staff, 204)
 	call(app, "GET", guest+"/entries", "", c, 401)
 	for _, feature := range features {
@@ -266,11 +273,13 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	call(app, "GET", guestB, "", cookieB, 200)
 	call(app, "GET", guest, "", otherDevice, 401)
 	accept(guest, firstLink, 401)
-	call(routes, "POST", admin, body, staff, 204)
+	if got := call(routes, "POST", admin, invite, staff, 200).Body.String(); !strings.Contains(got, `"guest_name":"007_Finance guest test_2"`) {
+		t.Fatal(got)
+	}
 	accept(guest, firstLink, 401)
 	call(app, "GET", guest, "", c, 401)
 	accept(guest, lastToken, 204)
-	call(routes, "POST", adminB, body, staff, 204)
+	call(routes, "POST", adminB, invite, staff, 200)
 	cookieB = accept(guestB, lastToken, 204).Result().Cookies()[0]
 	call(app, "POST", guestB+"/logout", "", cookieB, 204)
 	call(app, "GET", guestB, "", cookieB, 401)
@@ -278,4 +287,55 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(app, "GET", adminB, "", staff, 403)
+}
+func TestPostgresConcurrentGuestNames(t *testing.T) {
+	conn, database, _, _, _ := inventoryTestSetup(t)
+	ctx := context.Background()
+	p, err := database.CreateFinanceProject(ctx, "Guest concurrency", "", "003")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Exec("DELETE FROM finance_projects WHERE id=$1", p.ID) })
+	type result struct {
+		email, name string
+		err         error
+	}
+	results := make(chan result, 12)
+	start := make(chan struct{})
+	for i := range 12 {
+		go func() {
+			<-start
+			email := fmt.Sprintf("guest%d@example.org", i%6)
+			_, name, err := database.IssueFinanceGuestLink(ctx, p.ID, email, fmt.Sprintf("guest-%d-%d", p.ID, i), "002", true)
+			results <- result{email, name, err}
+		}()
+	}
+	close(start)
+	byEmail := map[string]string{}
+	names := map[string]bool{}
+	for range 12 {
+		res := <-results
+		if res.err != nil {
+			t.Error(res.err)
+			continue
+		}
+		if n, ok := byEmail[res.email]; ok && n != res.name {
+			t.Errorf("reinvite changed %q to %q", n, res.name)
+		}
+		byEmail[res.email] = res.name
+		names[res.name] = true
+	}
+	for i := 1; i <= 6; i++ {
+		name := fmt.Sprintf("002_003/Guest concurrency_%d", i)
+		if !names[name] {
+			t.Errorf("missing %q in %v", name, names)
+		}
+	}
+	if _, err := database.UpdateFinanceProject(ctx, p.ID, "Renamed", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, name, err := database.IssueFinanceGuestLink(ctx, p.ID, "guest0@example.org", fmt.Sprintf("retry-%d", p.ID), "99", true)
+	if err != nil || name != byEmail["guest0@example.org"] {
+		t.Fatalf("renamed on retry: %q, %v", name, err)
+	}
 }

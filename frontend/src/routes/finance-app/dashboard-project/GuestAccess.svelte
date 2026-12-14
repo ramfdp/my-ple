@@ -1,10 +1,12 @@
 <script lang="ts">
   import { api, APIError } from '$lib/api';
+  import { guestLabel, invitation, type FinanceGuest } from '$lib/finance-guest-access';
   import { onMount } from 'svelte';
   import { subscribeChanges } from '$lib/realtime';
   let { projectId }: { projectId: string } = $props();
   const path = () => `/finance/projects/${encodeURIComponent(projectId)}/guests`;
-  let guests = $state<{email: string; accepted: boolean}[]>([]);
+  let guests = $state<FinanceGuest[]>([]);
+  let picCode = $state('');
   let address = $state(''), message = $state(''), error = $state(''), busy = $state(false);
   let open = $state(false), loaded = $state(false), loadError = $state('');
   let latest = 0;
@@ -25,17 +27,21 @@
   onMount(() => subscribeChanges(['finance-guests.changed'], () => {
     if (open) return refresh();
   }, change => change.entityId === projectId));
-  async function change(email: string, revoke = false) {
-    if (busy || (revoke && !confirm(`Cabut akses proyek untuk ${email}?`))) return;
+  async function change(email: string, guest?: FinanceGuest, revoke = false) {
+    const label = guest && guestLabel(guest);
+    if (busy || (revoke && !confirm(`Cabut akses proyek untuk ${label}?`))) return;
     busy = true; message = ''; error = '';
     try {
-      await api(path(), { method: revoke ? 'DELETE' : 'POST', body: JSON.stringify({ email }) });
-      message = revoke ? `Akses ${email} dicabut.` : `Tautan dikirim ke ${email}.`;
-      address = '';
+      const body = guest ? { email } : invitation(email, picCode);
+      const result = await api<{ guest_name?: string } | undefined>(path(), { method: revoke ? 'DELETE' : 'POST', body: JSON.stringify(body) });
+      const recipient = result?.guest_name?.trim() || label;
+      message = revoke ? `Akses ${label} dicabut.` : recipient ? `Tautan masuk untuk ${recipient} telah dikirim.` : 'Tautan masuk telah dikirim.';
+      await refresh();
+      if (!guest) { address = ''; picCode = ''; }
     } catch (cause) {
       error = cause instanceof APIError && cause.status === 502 ? 'Email gagal dikirim. Silakan kirim ulang.' : 'Perubahan akses gagal. Silakan coba lagi.';
-    } finally {
       await refresh();
+    } finally {
       busy = false;
     }
   }
@@ -46,6 +52,7 @@
   <div class="body">
   <form onsubmit={(event) => { event.preventDefault(); void change(address); }}>
     <label>Email tamu <input type="email" placeholder="nama@perusahaan.com" required maxlength="254" bind:value={address} /></label>
+    <label>Kode PIC <input type="text" inputmode="numeric" pattern="[0-9]+" required title="Gunakan angka 0–9 saja" bind:value={picCode} /></label>
     <button class="invite" type="submit" disabled={busy}>Undang tamu</button>
   </form>
   {#if message}<p role="status">{message}</p>{/if}
@@ -54,11 +61,11 @@
   {#if guests.length}
   <ul aria-label="Tamu dengan akses proyek" aria-live="polite">
     {#each guests as guest (guest.email)}
-      <li><strong>{guest.email}</strong>
+      <li><strong>{guestLabel(guest)}</strong>
         <span class="status" class:accepted={guest.accepted}>{guest.accepted ? 'Sudah masuk' : 'Menunggu penerimaan'}</span>
         <div class="actions">
-        <button disabled={busy} onclick={() => change(guest.email)}>Kirim ulang</button>
-        <button class="revoke" disabled={busy} onclick={() => change(guest.email, true)}>Cabut akses</button>
+        <button disabled={busy} onclick={() => change(guest.email, guest)}>Kirim ulang</button>
+        <button class="revoke" disabled={busy} onclick={() => change(guest.email, guest, true)}>Cabut akses</button>
         </div>
       </li>
     {/each}
