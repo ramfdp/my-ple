@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-func readFinanceProjectEntry(w http.ResponseWriter, r *http.Request) (entry db.FinanceProjectEntry, source string, data []byte, typ string, status int, message string) {
+func readFinanceProjectEntry(w http.ResponseWriter, r *http.Request, guestPIC *string) (entry db.FinanceProjectEntry, source string, data []byte, typ string, status int, message string) {
 	if r.ContentLength > bodyLimit {
 		return entry, "", nil, "", 413, "Lampiran terlalu besar."
 	}
@@ -95,10 +95,16 @@ func readFinanceProjectEntry(w http.ResponseWriter, r *http.Request) (entry db.F
 		return entry, "", nil, "", 400, "Jenis atau sumber transaksi tidak valid."
 	}
 	creating := r.Method == http.MethodPost
+	if creating && guestPIC != nil {
+		if *guestPIC == "" {
+			return entry, "", nil, "", 400, missingGuestPIC
+		}
+		entry.PICID = *guestPIC
+	}
 	if (source == "rekap" || source == "akumulasi" || source == "pengeluaran") && entry.PICID == "" {
 		return entry, "", nil, "", 400, "PIC ID wajib diisi."
 	}
-	if creating && (source == "keluar" || source == "masuk") && entry.PICID != "" {
+	if creating && guestPIC == nil && (source == "keluar" || source == "masuk") && entry.PICID != "" {
 		return entry, "", nil, "", 400, "PIC ID hanya dapat diisi dari Akumulasi atau Rekap."
 	}
 	if (kind == "request" || kind == "out" && (source != "keluar" || !creating)) && entry.Item == "" {
@@ -175,10 +181,10 @@ func FinanceProjectEntries(database *db.Database, w http.ResponseWriter, r *http
 		fail(403, "Akses ditolak.")
 		return
 	}
-	serveFinanceProjectEntries(database, w, r, project, path)
+	serveFinanceProjectEntries(database, w, r, project, path, nil)
 }
 
-func serveFinanceProjectEntries(database *db.Database, w http.ResponseWriter, r *http.Request, project, path string) {
+func serveFinanceProjectEntries(database *db.Database, w http.ResponseWriter, r *http.Request, project, path string, guestPIC *string) {
 	fail := func(status int, message string) { WriteJSON(w, status, map[string]string{"error": message}) }
 	projectID, err := strconv.ParseUint(project, 10, 31)
 	if err != nil || projectID == 0 {
@@ -254,7 +260,7 @@ func serveFinanceProjectEntries(database *db.Database, w http.ResponseWriter, r 
 			}
 		}
 	case http.MethodPost, http.MethodPatch:
-		entry, source, data, typ, invalidStatus, message := readFinanceProjectEntry(w, r)
+		entry, source, data, typ, invalidStatus, message := readFinanceProjectEntry(w, r, guestPIC)
 		if invalidStatus != 0 {
 			fail(invalidStatus, message)
 			return

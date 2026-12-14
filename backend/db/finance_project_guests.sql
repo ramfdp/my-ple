@@ -32,3 +32,7 @@ WHERE link_hash IS NOT NULL OR session_hash IS NOT NULL;
 -- Snapshot names at invitation time; the high-water mark survives revocation.
 ALTER TABLE finance_projects ADD COLUMN IF NOT EXISTS guest_counter bigint NOT NULL DEFAULT 0;
 ALTER TABLE finance_project_guests ADD COLUMN IF NOT EXISTS guest_name text;
+ALTER TABLE finance_project_guests ADD COLUMN IF NOT EXISTS pic_code text;
+-- Earlier invitations stored the numeric code only in the generated guest name.
+UPDATE finance_project_guests SET pic_code=split_part(guest_name,'_',1)
+WHERE pic_code IS NULL AND guest_name ~ '^[0-9]+_.+_[0-9]+$';

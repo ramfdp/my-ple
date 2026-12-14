@@ -1,7 +1,7 @@
 <script lang="ts">
  import { goto } from '$app/navigation';
  import type { FinanceProject } from '$lib/finance-projects';
- let { project }: { project?: FinanceProject } = $props();
+ let { project, picCode = '' }: { project?: FinanceProject; picCode?: string } = $props();
  import { onMount } from 'svelte';
  import { apiUrl } from '$lib/api';
  import { items, monthFor, validationError } from '$lib/cash-requests';
@@ -10,9 +10,10 @@
  function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
  onMount(() => { date = today(); });
  async function submit(e:SubmitEvent) {
-   e.preventDefault(); if (busy) return;
+   e.preventDefault(); if (busy || (project && !picCode)) return;
    const form = e.currentTarget as HTMLFormElement, data = new FormData(form);
    const attachment = (form.elements.namedItem('attachment') as HTMLInputElement).files?.[0];
+   if (project) data.set('picId', picCode);
    if (!attachment) data.delete('attachment');
    const projectId = project ? String(project.id) : new URLSearchParams(location.search).get('projectId');
    if (projectId !== null) data.set('projectId', projectId);
@@ -39,7 +40,7 @@
  {:else}<p>Isi rincian kebutuhan dana Anda. Kolom bertanda * wajib diisi.</p>
  <form onsubmit={submit} onreset={() => {error=''; queueMicrotask(() => date=today());}}>
  <fieldset disabled={busy} class="cash-grid"><legend class="sr-only">Rincian pengajuan</legend>
- <label>PIC ID <span>*</span><input name="picId" maxlength="120" required /></label>
+ <label>PIC ID <span>*</span><input name="picId" readonly={Boolean(project)} value={project ? picCode : undefined} maxlength="120" required /></label>
  <label>Tanggal <span>*</span><input type="date" name="date" required bind:value={date} /></label>
  <label>Pengajuan Ke- <span>*</span><input name="sequence" type="number" min="1" max="2147483647" step="1" required /></label>
  <label>Bulan<input disabled value={monthFor(date)} /></label>
@@ -49,7 +50,8 @@
  <label>Nominal <span>*</span><small>Rp</small><input name="amount" type="text" inputmode="decimal" required placeholder="0.00" /></label>
  <label>Lampiran<small>PDF, PNG, JPEG · Maks. 2 MiB</small><input type="file" name="attachment" accept="application/pdf,image/png,image/jpeg" /></label>
  </fieldset>
+ {#if project && !picCode}<p role="alert">PIC ID belum tersedia untuk akun tamu ini. Hubungi admin proyek.</p>{/if}
  {#if error}<p role="alert">{error}</p>{/if}
- <footer><button disabled={busy} type="reset">Reset</button> <button class="cash-primary" disabled={busy} type="submit">{busy?'Mengirim…':'Kirim pengajuan'}</button></footer>
+ <footer><button disabled={busy} type="reset">Reset</button> <button class="cash-primary" disabled={busy || Boolean(project && !picCode)} type="submit">{busy?'Mengirim…':'Kirim pengajuan'}</button></footer>
  </form>{/if}
 </article></main>

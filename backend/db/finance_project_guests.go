@@ -64,7 +64,7 @@ func (db *Database) IssueFinanceGuestLink(ctx context.Context, project int64, ad
 				label = code + "/" + name
 			}
 			guestName = fmt.Sprintf("%s_%s_%d", pic, label, n)
-			_, err = tx.ExecContext(ctx, `INSERT INTO finance_project_guests(project_id,email,last_sent,guest_name) VALUES($1,$2,now(),$3)`, project, address, guestName)
+			_, err = tx.ExecContext(ctx, `INSERT INTO finance_project_guests(project_id,email,last_sent,guest_name,pic_code) VALUES($1,$2,now(),$3,$4)`, project, address, guestName, pic)
 		}
 	} else {
 		err = tx.QueryRowContext(ctx, `UPDATE finance_project_guests g SET last_sent=now() FROM finance_projects p WHERE p.id=$1 AND g.project_id=p.id AND g.email=$2 AND g.last_sent < now()-interval '1 minute' RETURNING p.name`, project, address).Scan(&name)
@@ -94,11 +94,11 @@ func (db *Database) AcceptFinanceGuestLink(ctx context.Context, project int64, l
 	return n == 1, err
 }
 
-func (db *Database) FinanceGuestProject(ctx context.Context, project int64, hash string) (FinanceProject, string, error) {
-	var guestName string
+func (db *Database) FinanceGuestProject(ctx context.Context, project int64, hash string) (FinanceProject, string, string, error) {
+	var guestName, pic string
 	var p FinanceProject
-	err := db.Conn.QueryRowContext(ctx, `SELECT p.id,p.name,p.image,p.code,COALESCE(g.guest_name,g.email) FROM finance_projects p JOIN finance_guest_credentials c ON c.project_id=p.id JOIN finance_project_guests g ON (g.project_id,g.email)=(c.project_id,c.email) WHERE p.id=$1 AND c.token_hash=$2 AND c.kind='session'`, project, hash).Scan(&p.ID, &p.Name, &p.Image, &p.Code, &guestName)
-	return p, guestName, err
+	err := db.Conn.QueryRowContext(ctx, `SELECT p.id,p.name,p.image,p.code,COALESCE(g.guest_name,g.email),COALESCE(g.pic_code,'') FROM finance_projects p JOIN finance_guest_credentials c ON c.project_id=p.id JOIN finance_project_guests g ON (g.project_id,g.email)=(c.project_id,c.email) WHERE p.id=$1 AND c.token_hash=$2 AND c.kind='session'`, project, hash).Scan(&p.ID, &p.Name, &p.Image, &p.Code, &guestName, &pic)
+	return p, guestName, pic, err
 }
 
 func (db *Database) RevokeFinanceGuest(ctx context.Context, project int64, address string) error {

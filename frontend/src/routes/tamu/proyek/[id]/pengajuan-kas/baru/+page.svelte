@@ -4,4 +4,4 @@
   let { data }: PageProps = $props();
 </script>
 
-{#if data.project}<CashRequestForm project={data.project} />{/if}
+{#if data.project}<CashRequestForm project={data.project} picCode={data.picCode} />{/if}

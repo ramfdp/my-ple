@@ -15,7 +15,7 @@
     {:else if data.feature === 'inventaris-kantor'}
       <ProjectInventory projectId={String(data.project.id)} guest />
     {:else if data.feature === 'pengeluaran-kas'}
-      <ProjectExpenses activeProject={data.project} guest />
+      <ProjectExpenses activeProject={data.project} picCode={data.picCode} guest />
     {:else if data.feature === 'pengajuan-kas'}
       <ProjectRequests activeProject={data.project} guest />
     {:else if data.feature === 'dashboard-project'}

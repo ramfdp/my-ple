@@ -91,6 +91,17 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		if got := call(app, "GET", legacy, "", oldCookie, 200).Body.String(); !strings.Contains(got, `"guest_name":"legacy@example.org"`) {
 			t.Fatal(got)
 		}
+		for _, path := range []string{"/entries", "/cash-requests"} {
+			fields := [][2]string{{"picId", "123"}, {"date", "2026-10-01"}, {"sequence", "1"}, {"amount", "10"}, {"item", "ATK"}}
+			if path == "/entries" {
+				fields = append(fields, [2]string{"source", "pengeluaran"}, [2]string{"kind", "out"}, [2]string{"description", "legacy"})
+			}
+			req := financeEntryRequest(t, "POST", legacy+path, fields, []byte("%PDF-1.7\n%%EOF"))
+			req.AddCookie(oldCookie)
+			if got := inventoryTestCall(t, app, req, 400).Body.String(); !strings.Contains(got, "Kode PIC tamu") {
+				t.Fatal(got)
+			}
+		}
 		accept(legacy, "legacy-link", 204)
 		accept(legacy, "legacy-link", 204)
 		call(app, "DELETE", legacyAdmin, `{"email":"legacy@example.org"}`, staff, 204)
@@ -139,6 +150,9 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		sessions = append(sessions, cookie)
 	}
 	c := sessions[0]
+	if got := call(app, "GET", guest, "", c, 200).Body.String(); !strings.Contains(got, `"pic_code":"007"`) {
+		t.Errorf("guest session missing invitation PIC: %s", got)
+	}
 	call(app, "GET", guest, "", sessions[1], 200)
 	call(app, "POST", guest+"/logout", "", sessions[1], 204)
 	call(app, "GET", guest, "", sessions[1], 401)
@@ -230,10 +244,14 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	if err := conn.QueryRow("SELECT id FROM cash_requests WHERE project_id=$1", id).Scan(&rid); err != nil {
 		t.Fatal(err)
 	}
+	if got := call(app, "GET", guest+"/cash-requests", "", c, 200).Body.String(); !strings.Contains(got, `"picId":"007"`) {
+		t.Errorf("wrong cash request PIC: %s", got)
+	}
+	mutate(financeEntryRequest(t, "POST", guest+"/cash-requests", request[1:], attachment), c, 201)
 	apath := fmt.Sprintf("/cash-requests/%d/attachment", rid)
 	call(app, "GET", guest+apath, "", c, 200)
 	call(app, "GET", guestB+apath, "", cookieB, 404)
-	if strings.Contains(call(app, "GET", guestB+"/cash-requests", "", cookieB, 200).Body.String(), `"picId":"Guest"`) {
+	if strings.Contains(call(app, "GET", guestB+"/cash-requests", "", cookieB, 200).Body.String(), `"picId":"007"`) {
 		t.Fatal("foreign cash request")
 	}
 	proof := []byte("%PDF-1.7\n%%EOF\n")
@@ -246,6 +264,17 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 			r.Header.Set("If-Match", revision)
 		}
 		return inventoryTestCall(t, app, r, want)
+	}
+	for _, kind := range []string{"in", "out"} {
+		expense := append([][2]string(nil), fields...)
+		expense[0][1], expense[1][1] = kind, "pengeluaran"
+		if kind == "out" {
+			expense = append(expense, [2]string{"item", "ATK"}, [2]string{"picId", "other"})
+		}
+		got := mutate(financeEntryRequest(t, "POST", guest+"/entries", expense, proof), c, 201).Body.String()
+		if !strings.Contains(got, `"picId":"007"`) {
+			t.Errorf("wrong expense PIC: %s", got)
+		}
 	}
 	w := entryCall("POST", guest+"/entries", proof, "", 201)
 	var data struct{ Entry struct{ ID int64 } }

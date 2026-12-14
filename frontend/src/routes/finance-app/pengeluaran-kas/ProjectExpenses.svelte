@@ -7,7 +7,7 @@
   import type { FinanceProject } from '$lib/finance-projects';
   import '../pengajuan-kas/inbox.css';
 
-  let { activeProject, guest = false }: { activeProject: FinanceProject; guest?: boolean } = $props();
+  let { activeProject, guest = false, picCode = '' }: { activeProject: FinanceProject; guest?: boolean; picCode?: string } = $props();
 
   const source = 'pengeluaran';
   const kinds = ['in', 'out'] as const;
@@ -41,7 +41,8 @@
   async function load() {
     loadError = ''; loading = true;
     try {
-      const result = await api<{ entries: CashExpense[] }>(`${guest ? `/guest/projects/${activeProject.id}` : "/finance"}/cash-expenses?projectId=${activeProject.id}`, { cache: 'no-store', signal: lifetime.signal });
+      const endpoint = guest ? `/guest/projects/${activeProject.id}/cash-expenses` : '/finance/cash-expenses';
+      const result = await api<{ entries: CashExpense[] }>(`${endpoint}?projectId=${activeProject.id}`, { cache: 'no-store', signal: lifetime.signal });
       if (lifetime.signal.aborted) return false;
       rows = result.entries;
       const ids = new Set(rows.map(row => row.id));
@@ -90,7 +91,7 @@
 
   function openForm(entry?: CashExpense) {
     draft = entry ? { kind: entry.kind, picId: entry.picId, date: entry.date, sequence: entry.sequence,
-      item: entry.item, description: entry.description, amount: entry.amount } : { ...blank(), date: localDate() };
+      item: entry.item, description: entry.description, amount: entry.amount } : { ...blank(), picId: guest ? picCode : '', date: localDate() };
     original = JSON.stringify(draft); file = undefined; clearProof = false;
     void openModal({ mode: 'form', entry });
   }
@@ -116,7 +117,7 @@
   async function reloadAfterConflict() { closeModal(); notice = ''; await load(); }
   async function save(event: SubmitEvent, entry?: CashExpense) {
     event.preventDefault();
-    if (busy || stale) return;
+    if (busy || stale || (guest && !entry && !picCode)) return;
     const target = activeProject.id;
     error = entryError(source, draft, file, Boolean(entry?.hasAttachment && !clearProof), Boolean(entry));
     if (error) return;
@@ -259,9 +260,10 @@
     {:else if modal?.mode === 'form'}
       {@const entry = modal.entry}
       <form onsubmit={event => save(event, entry)}>
+        {#if guest && !entry && !picCode}<p class="inbox-note" role="alert">PIC ID belum tersedia untuk akun tamu ini. Hubungi admin proyek.</p>{/if}
         <header class="inbox-toolbar">
           <div class="inbox-actions"><button type="button" class="inbox-icon" aria-label="Close" disabled={busy} onclick={cancelModal}>×</button><h2 id="expense-dialog-title">{formTitle(source, '', 0, entry?.id)}</h2></div>
-          <div class="inbox-actions"><button type="button" disabled={busy} onclick={cancelModal}>Cancel</button><button class="inbox-primary" type="submit" disabled={busy || stale}>Save</button></div>
+          <div class="inbox-actions"><button type="button" disabled={busy} onclick={cancelModal}>Cancel</button><button class="inbox-primary" type="submit" disabled={busy || stale || (guest && !entry && !picCode)}>Save</button></div>
         </header>
         {#if error}<p class="inbox-note" role="alert">{error}</p>{/if}
         {#if stale}<p class="inbox-note"><button type="button" onclick={reloadAfterConflict}>Muat ulang data</button></p>{/if}
@@ -276,7 +278,7 @@
               <div class="expense-field">
                 <label for={'expense-form-' + key}>{label}{#if required || key === 'uniqueId'} <span aria-hidden="true">*</span>{/if}</label>
                 {#if key === 'uniqueId'}<input id="expense-form-uniqueId" readonly value={entry?.id ?? ''} />
-                {:else if key === 'picId'}<input id="expense-form-picId" {required} maxlength="120" bind:value={draft.picId} />
+                {:else if key === 'picId'}<input id="expense-form-picId" readonly={guest && !entry} {required} maxlength="120" bind:value={draft.picId} />
                 {:else if key === 'picName'}<input id="expense-form-picName" readonly value="" />
                 {:else if key === 'projectName'}
                   {#if entry}<input id="expense-form-projectName" readonly value={entry.projectName} />

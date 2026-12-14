@@ -69,11 +69,15 @@ func PublicCashRequests(database *db.Database) http.Handler {
 			cashError(w, 429)
 			return
 		}
-		createCashRequest(database, w, r, 0)
+		createCashRequest(database, w, r, 0, "")
 	})
 }
 
-func createCashRequest(database *db.Database, w http.ResponseWriter, r *http.Request, scope int64) {
+func createCashRequest(database *db.Database, w http.ResponseWriter, r *http.Request, scope int64, guestPIC string) {
+	if scope != 0 && guestPIC == "" {
+		WriteJSON(w, 400, map[string]string{"error": missingGuestPIC})
+		return
+	}
 	if r.ContentLength > bodyLimit {
 		cashError(w, 413)
 		return
@@ -84,7 +88,7 @@ func createCashRequest(database *db.Database, w http.ResponseWriter, r *http.Req
 		cashError(w, 400)
 		return
 	}
-	c, data, typ, status := parseCash(m, false)
+	c, data, typ, status := parseCash(m, false, guestPIC)
 	if status != 0 {
 		cashError(w, status)
 		return
@@ -117,7 +121,7 @@ func cashReadStatus(err error) int {
 	}
 	return 400
 }
-func parseCash(m *multipart.Reader, editing bool) (c db.CashRequest, data []byte, typ string, status int) {
+func parseCash(m *multipart.Reader, editing bool, guestPIC string) (c db.CashRequest, data []byte, typ string, status int) {
 	fields := map[string]string{}
 	limits := map[string]int{"picId": 120, "projectId": 10, "description": 2000, "sequence": 10, "date": 10, "item": 100, "amount": 19, "attachment": fileLimit}
 	if editing {
@@ -195,6 +199,9 @@ func parseCash(m *multipart.Reader, editing bool) (c db.CashRequest, data []byte
 		}
 	}
 	c.PICID = fields["picId"]
+	if guestPIC != "" {
+		c.PICID = guestPIC
+	}
 	c.Description = fields["description"]
 	c.Item = fields["item"]
 	c.Date = fields["date"]
@@ -293,7 +300,7 @@ func updateCashRequest(database *db.Database, w http.ResponseWriter, r *http.Req
 		cashError(w, 400)
 		return
 	}
-	c, data, typ, status := parseCash(m, true)
+	c, data, typ, status := parseCash(m, true, "")
 	if status != 0 {
 		cashError(w, status)
 		return

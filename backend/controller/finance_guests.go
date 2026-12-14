@@ -16,6 +16,8 @@ import (
 	"my-ple-backend/middleware"
 )
 
+const missingGuestPIC = "Kode PIC tamu belum tersedia. Hubungi admin proyek."
+
 // FinanceGuestRoutes registers only the project operations available to external guests.
 func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send func(context.Context, string, string, string) error, guestsChanged func(context.Context, int64)) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -197,7 +199,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			fail(w, 401, "Sesi tamu diperlukan.")
 			return
 		}
-		project, guestName, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value))
+		project, guestName, pic, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value))
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "Sesi tamu tidak berlaku.")
 			return
@@ -207,7 +209,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			return
 		}
 		if r.Pattern == "GET "+guest {
-			WriteJSON(w, 200, map[string]any{"project": project, "guest_name": guestName})
+			WriteJSON(w, 200, map[string]any{"project": project, "guest_name": guestName, "pic_code": pic})
 			return
 		}
 		base := "/guest/projects/" + r.PathValue("project")
@@ -227,7 +229,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			return
 		case "cash-requests":
 			if r.Method == "POST" && r.URL.Path == base+"/cash-requests" {
-				createCashRequest(database, w, r, p)
+				createCashRequest(database, w, r, p, pic)
 				return
 			}
 			serveCashRequests(database, w, r, base+"/cash-requests", p)
@@ -241,7 +243,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 		if rest := r.PathValue("entryPath"); rest != "" {
 			path += "/" + rest
 		}
-		serveFinanceProjectEntries(database, w, r, r.PathValue("project"), path)
+		serveFinanceProjectEntries(database, w, r, r.PathValue("project"), path, &pic)
 	}
 	handle("GET "+guest, false, dashboard)
 	handle(guest+"/{feature}", false, dashboard)
