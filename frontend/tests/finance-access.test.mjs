@@ -32,13 +32,13 @@ after(async () => {
 const get = (path, token) => fetch(`${base}${path}`, {
   redirect: 'manual', headers: token ? { cookie: `my_ple_session=${token}`, 'x-role': 'Finance' } : {}
 });
-for (const token of ['finance', 'lokal', 'admin']) test(`${token} dapat membuka route`, async () => {
+for (const token of ['finance', 'lokal']) test(`${token} dapat membuka route`, async () => {
   const response = await get('/finance-app', token);
   assert.equal(response.status, 200);
   // Root layout hides child markup on SSR until the browser hydrates its session.
   assert.match(await response.text(), /Memeriksa sesi/);
 });
-for (const token of ['hr', 'management']) test(`${token} ditolak meski header mengaku Finance`, async () => {
+for (const token of ['hr', 'management', 'admin']) test(`${token} ditolak meski header mengaku Finance`, async () => {
   const response = await get('/finance-app', token);
   assert.equal(response.status, 403);
   assert.match(response.headers.get('cache-control') ?? '', /no-store/);
@@ -95,9 +95,9 @@ test('cookie tamu hanya membuka tampilan proyek tanpa navigasi internal', async 
 });
 
 for (const slug of ['dashboard-project', 'dashboard-project/1', 'pengajuan-kas', 'pengajuan-kas/1', 'pengajuan-kas/tanpa-proyek', 'pengeluaran-kas', 'pengeluaran-kas/1', 'inventaris-kantor', 'inventaris-kantor/1', 'jurnal', 'jurnal/1']) {
-  test(`${slug}: Finance dan Admin dapat membuka halaman`, async () => {
+  test(`${slug}: akses Finance dan batas akses Admin`, async () => {
     assert.equal((await get(`/finance-app/${slug}`, 'finance')).status, 200);
-    assert.equal((await get(`/finance-app/${slug}`, 'admin')).status, 200);
+    assert.equal((await get(`/finance-app/${slug}`, 'admin')).status, slug.startsWith('pengajuan-kas') ? 200 : 403);
   });
   test(`${slug}: HR ditolak lewat URL langsung`, async () => {
     assert.equal((await get(`/finance-app/${slug}`, 'hr')).status, 403);
@@ -105,4 +105,10 @@ for (const slug of ['dashboard-project', 'dashboard-project/1', 'pengajuan-kas',
 }
 test('slug di luar katalog adalah 404 untuk Finance', async () => {
   assert.equal((await get('/finance-app/bukan-menu', 'finance')).status, 404);
+});
+test('cash project picker receives scoped navigation for admins', async () => {
+ const response = await get('/finance-app/pengajuan-kas/__data.json', 'admin');
+ const data = await response.json();
+ const layout = data.nodes.find(node => node?.data?.[0]?.adminReview !== undefined).data;
+ assert.equal(layout[layout[0].adminReview], true);
 });

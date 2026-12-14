@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { onMount, tick } from 'svelte';
   import { api } from '$lib/api';
+  import { page } from '$app/state';
   import { filterProjects, projectLabel, projectPayload, validProjectCode, imageError, readImage, type FinanceProject, type ImageFilter } from '$lib/finance-projects';
   import './projects.css';
 
@@ -82,7 +83,7 @@
 <svelte:head><title>{title} | Finance App</title></svelte:head>
 <svelte:window onclick={dismissMenu} onkeydown={menuKey} />
 <main class="dashboard-page project-page" data-sveltekit-preload-data="off">
-  <a href="/finance-app">← Finance App</a>
+  {#if page.data.adminReview}<a href="/dashboard">← Dashboard</a>{:else}<a href="/finance-app">← Finance App</a>{/if}
   <header><h1>{title}</h1></header>
   <div class="project-tools">
     <label>Nama proyek<input type="search" placeholder="Cari proyek…" bind:value={search} /></label>

@@ -6,7 +6,10 @@ export const inboxColumns = [
 ] as const;
 export type InboxFilter = Partial<Record<'picId'|'date'|'sequence'|'month'|'item'|'description'|'amount'|'attachment', string>>;
 export const items = ["ATK", "APD", "BBM", "DAPUR", "AIR, LISTRIK, INTERNET, TELEPON", "U. PIKET", "KONSUMSI RAPAT", "KEB. RT", "PERBAIKAN & PEMELIHARAAN KENDARAAN", "KEBERSIHAN", "LEMBUR", "LAIN-LAIN"];
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+export const reviewLabels = { pending: 'Pending', approved: 'ACC', rejected: 'Tidak ACC' };
 export interface CashRequest {
+ revision:number; projectId?:number | null; status?:ReviewStatus; decision_note?:string;
  id:number; picId:string; date:string; sequence:number; item:string; description:string;
  amount:string; month:string; hasAttachment:boolean;
 }
@@ -36,4 +39,25 @@ export function validationError({ item, amount, attachment }: {item:string;amoun
  if (!/^\d{1,16}(?:\.\d{1,2})?$/.test(amount) || !/[1-9]/.test(amount)) return 'Nominal harus positif dengan maksimal dua angka desimal.';
  if (attachment && (!['application/pdf','image/png','image/jpeg'].includes(attachment.type) || attachment.size > 2*1024*1024)) return 'Gunakan PDF, PNG, atau JPEG maksimal 2 MiB.';
  return '';
+}
+
+export function reviewPayload(row: CashRequest, status: ReviewStatus, note: string) {
+ const { date, sequence, item, amount, projectId } = row;
+ const picId = row.picId.trim(), description = row.description.trim();
+ const error = validationError({item, amount});
+ if (error) throw new Error(error);
+ if (!picId || picId.length > 120 || !date || !Number.isInteger(sequence) || sequence < 1 || sequence > 2147483647 || description.length > 2000)
+   throw new Error('Periksa PIC ID, tanggal, nomor pengajuan, dan keterangan.');
+ return {picId, date, sequence, item, description, amount, projectId, status, decision_note:status === 'pending' ? '' : note.trim()};
+}
+
+export function reviewForm(fields: ReturnType<typeof reviewPayload>, attachment?:File) {
+ const error = validationError({...fields, attachment});
+ if (error) throw new Error(error);
+ const body = new FormData();
+ for (const [name, value] of Object.entries(fields)) {
+   if (value != null) body.set(name, String(value));
+ }
+ if (attachment) body.set('attachment', attachment);
+ return body;
 }

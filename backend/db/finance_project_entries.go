@@ -124,14 +124,14 @@ func (db *Database) UpdateFinanceProjectEntry(ctx context.Context, projectID, en
 	}
 	defer tx.Rollback()
 	var kind, picID string
-	var hasAttachment bool
+	var hasAttachment, posted bool
 	var revision int64
-	err = tx.QueryRowContext(ctx, `SELECT kind, pic_id, attachment IS NOT NULL, revision FROM finance_project_entries
-		WHERE project_id=$1 AND id=$2 FOR UPDATE`, projectID, entryID).Scan(&kind, &picID, &hasAttachment, &revision)
+	err = tx.QueryRowContext(ctx, `SELECT kind, pic_id, attachment IS NOT NULL, revision, cash_request_id IS NOT NULL FROM finance_project_entries
+		WHERE project_id=$1 AND id=$2 FOR UPDATE`, projectID, entryID).Scan(&kind, &picID, &hasAttachment, &revision, &posted)
 	if err != nil {
 		return FinanceProjectEntry{}, err
 	}
-	if revision != expectedRevision {
+	if posted || revision != expectedRevision {
 		return FinanceProjectEntry{}, ErrStaleFinanceEntry
 	}
 	if (kind == "request") != (e.Kind == "request") || (e.Kind != "request" && data == nil && !hasAttachment) {
@@ -158,7 +158,7 @@ func (db *Database) UpdateFinanceProjectEntry(ctx context.Context, projectID, en
 func (db *Database) DeleteFinanceProjectEntry(ctx context.Context, projectID, entryID, expectedRevision int64) error {
 	var deleted, exists bool
 	err := db.Conn.QueryRowContext(ctx, `WITH removed AS (
-		DELETE FROM finance_project_entries WHERE project_id=$1 AND id=$2 AND revision=$3 RETURNING id
+		DELETE FROM finance_project_entries WHERE project_id=$1 AND id=$2 AND revision=$3 AND cash_request_id IS NULL RETURNING id
 	) SELECT EXISTS(SELECT 1 FROM removed), EXISTS(SELECT 1 FROM finance_project_entries WHERE project_id=$1 AND id=$2)`,
 		projectID, entryID, expectedRevision).Scan(&deleted, &exists)
 	if err != nil || deleted {

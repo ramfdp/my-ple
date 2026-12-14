@@ -3,6 +3,8 @@
  import type { FinanceProject } from '$lib/finance-projects';
  import { api, download } from '$lib/api';
  import { PUBLIC_CASH_FORM, formatInboxAmount, inboxColumns, matchesCashRequest, type CashRequest, type InboxFilter } from '$lib/cash-requests';
+ import CashReview from './CashReview.svelte';
+ import { reviewLabels } from '$lib/cash-requests';
  import './inbox.css';
 
  let { activeProject, guest = false }: { activeProject?: FinanceProject; guest?: boolean } = $props();
@@ -53,6 +55,10 @@
  }
  function openFilter() { draft = {...filters}; dialog.showModal(); }
  function apply(event:SubmitEvent) { event.preventDefault(); filters = {...draft}; clearSelection(); dialog.close(); }
+ function saved(updated:CashRequest) {
+   rows = rows.map(row => row.id === updated.id ? updated : row);
+   message = 'Pengajuan berhasil disimpan.';
+ }
  function detailFields(row: CashRequest) {
    return [['PIC ID',row.picId],['Nama PIC','—'],['Nama Project',activeProject?.name ?? '—'],['Tanggal',row.date],['Pengajuan Ke-',String(row.sequence)],['Bulan',row.month],['Item Kebutuhan',row.item],['Keterangan',row.description || '—'],['Nominal',formatInboxAmount(row.amount)]];
  }
@@ -80,19 +86,20 @@
    {#if error}<div class="inbox-note"><p role="alert">{error}</p><button type="button" onclick={() => load()}>Coba lagi</button></div>{/if}
    <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard access to the scroll container) -->
    <div class="inbox-scroll" role="region" aria-label="Tabel pengajuan, dapat digulir" tabindex="0">
-    <table aria-label="Pengajuan KAS" aria-busy={loading}>
-     <colgroup>{#if selecting}<col class="inbox-narrow" />{/if}{#each inboxColumns as {key} (key)}<col class={'inbox-column-' + key} />{/each}<col class="inbox-narrow" /></colgroup>
-     <thead><tr>{#if selecting}<th scope="col"><span class="inbox-sr">Pilih</span></th>{/if}{#each inboxColumns as {key,label} (key)}<th scope="col">{label}</th>{/each}<th scope="col"><span class="inbox-sr">Aksi lampiran</span></th></tr></thead>
+    <table class:review-table={!guest} aria-label="Pengajuan KAS" aria-busy={loading}>
+     <colgroup>{#if selecting}<col class="inbox-narrow" />{/if}{#each inboxColumns as {key} (key)}<col class={'inbox-column-' + key} />{/each}{#if !guest}<col /><col />{/if}<col class="inbox-narrow" /></colgroup>
+     <thead><tr>{#if selecting}<th scope="col"><span class="inbox-sr">Pilih</span></th>{/if}{#each inboxColumns as {key,label} (key)}<th scope="col">{label}</th>{/each}{#if !guest}<th scope="col">Status</th><th scope="col">Keterangan keputusan</th>{/if}<th scope="col"><span class="inbox-sr">Aksi lampiran</span></th></tr></thead>
      <tbody>
       {#each filtered as row (row.id)}
        <tr class:is-open={opened === row.id || selected.includes(row.id)}>
         {#if selecting}<td class="inbox-control"><input type="checkbox" checked={selected.includes(row.id)} aria-label={`Pilih pengajuan ${row.id}`} onchange={() => pick(row.id)} /></td>{/if}
         <td>{activeProject?.name ?? '—'}{#if !selecting}<button type="button" class="inbox-hit" id={`cash-row-${row.id}`} aria-label={`Lihat detail pengajuan ${row.id}`} aria-expanded={opened === row.id} onclick={() => show(row.id)}></button>{/if}</td>
         <td>{row.month}</td><td>{row.sequence}</td><td>{row.item}</td><td>{formatInboxAmount(row.amount)}</td><td>{row.description || '—'}</td>
+        {#if !guest}<td>{reviewLabels[row.status ?? 'pending']}</td><td>{row.decision_note || '—'}</td>{/if}
         <td class="inbox-control">{#if row.hasAttachment}<button type="button" class="inbox-icon" title="Open File (Lampiran)" aria-label={`Open File (Lampiran) ${row.id}`} onclick={() => attachment(row.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13.5 14 7.5a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8"/></svg></button>{/if}</td>
        </tr>
       {:else}
-       {#if !error}<tr><td class="inbox-empty" colspan={inboxColumns.length + (selecting ? 2 : 1)}><span role="status">{loading ? 'Memuat pengajuan…' : 'No items'}</span></td></tr>{/if}
+       {#if !error}<tr><td class="inbox-empty" colspan={inboxColumns.length + (guest ? 0 : 2) + (selecting ? 2 : 1)}><span role="status">{loading ? 'Memuat pengajuan…' : 'No items'}</span></td></tr>{/if}
       {/each}
      </tbody>
     </table>
@@ -108,10 +115,15 @@
      </div>
     </header>
     <div class="inbox-detail-body">
-     <dl>{#each detailFields(detail) as [label,value] (label)}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}
+     <dl>{#if guest || (detail.status ?? 'pending') !== 'pending'}{#each detailFields(detail) as [label,value] (label)}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}{/if}
       <div><dt>Lampiran</dt><dd>{#if detail.hasAttachment}<button type="button" onclick={() => detail && attachment(detail.id)}>Open File (Lampiran)</button>{:else}—{/if}</dd></div>
      </dl>
      <p>PIC ID diisi sendiri oleh pengaju dan belum diverifikasi.</p>
+     {#if !guest}
+      {#if (detail.status ?? 'pending') === 'pending'}
+       {#key detail}<CashReview row={{...detail,projectId:detail.projectId ?? activeProject?.id}} {saved} refresh={async () => { message = 'Pengajuan telah berubah. Daftar dimuat ulang.'; await load(); }} />{/key}
+      {:else}<p>{reviewLabels[detail.status!]} · {detail.decision_note || '—'}</p>{/if}
+     {/if}
     </div>
    </aside>
   {/if}
@@ -133,3 +145,7 @@
   </form>
  </dialog>
 </main>
+
+<style>
+ .cash-table-inbox table.review-table { min-width:78rem }
+</style>

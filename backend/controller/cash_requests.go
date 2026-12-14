@@ -84,7 +84,7 @@ func createCashRequest(database *db.Database, w http.ResponseWriter, r *http.Req
 		cashError(w, 400)
 		return
 	}
-	c, data, typ, status := parseCash(m)
+	c, data, typ, status := parseCash(m, false)
 	if status != 0 {
 		cashError(w, status)
 		return
@@ -117,9 +117,13 @@ func cashReadStatus(err error) int {
 	}
 	return 400
 }
-func parseCash(m *multipart.Reader) (c db.CashRequest, data []byte, typ string, status int) {
+func parseCash(m *multipart.Reader, editing bool) (c db.CashRequest, data []byte, typ string, status int) {
 	fields := map[string]string{}
 	limits := map[string]int{"picId": 120, "projectId": 10, "description": 2000, "sequence": 10, "date": 10, "item": 100, "amount": 19, "attachment": fileLimit}
+	if editing {
+		limits["status"] = 8
+		limits["decision_note"] = 2000
+	}
 	for {
 		part, err := m.NextRawPart()
 		if err == io.EOF {
@@ -169,7 +173,7 @@ func parseCash(m *multipart.Reader) (c db.CashRequest, data []byte, typ string, 
 		}
 		v := strings.TrimSpace(string(raw))
 		if strings.IndexFunc(v, func(r rune) bool {
-			return unicode.IsControl(r) && !(k == "description" && (r == '\n' || r == '\r' || r == '\t'))
+			return unicode.IsControl(r) && !((k == "description" || k == "decision_note") && (r == '\n' || r == '\r' || r == '\t'))
 		}) >= 0 {
 			return c, nil, "", 400
 		}
@@ -182,6 +186,13 @@ func parseCash(m *multipart.Reader) (c db.CashRequest, data []byte, typ string, 
 		}
 		projectID := int64(id)
 		c.ProjectID = &projectID
+	}
+	if editing {
+		c.Status = fields["status"]
+		c.DecisionNote = fields["decision_note"]
+		if c.Status != "pending" && c.Status != "approved" && c.Status != "rejected" {
+			return c, nil, "", 400
+		}
 	}
 	c.PICID = fields["picId"]
 	c.Description = fields["description"]
@@ -200,6 +211,10 @@ func FinanceCashRequests(database *db.Database, w http.ResponseWriter, r *http.R
 	w.Header().Set("Cache-Control", "no-store")
 	if !canUseFinance(role) {
 		cashError(w, 403)
+		return
+	}
+	if r.Method == http.MethodPut {
+		updateCashRequest(database, w, r)
 		return
 	}
 	serveCashRequests(database, w, r, "/finance/cash-requests", 0)
@@ -250,4 +265,52 @@ func serveCashRequests(database *db.Database, w http.ResponseWriter, r *http.Req
 	w.Header().Set("Content-Disposition", `attachment; filename="lampiran.`+ext+`"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Write(data)
+}
+func updateCashRequest(database *db.Database, w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(strings.TrimPrefix(r.URL.Path, "/finance/cash-requests/"), 10, 63)
+	if err != nil || id == 0 {
+		cashError(w, 404)
+		return
+	}
+	tags := r.Header.Values("If-Match")
+	if len(tags) == 0 {
+		cashError(w, 428)
+		return
+	}
+	tag := tags[0]
+	rev, err := strconv.ParseInt(strings.Trim(tag, `"`), 10, 31)
+	if len(tags) != 1 || err != nil || rev <= 0 || tag != strconv.Quote(strconv.FormatInt(rev, 10)) {
+		cashError(w, 400)
+		return
+	}
+	if r.ContentLength > bodyLimit {
+		cashError(w, 413)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
+	m, err := r.MultipartReader()
+	if err != nil || !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data;") {
+		cashError(w, 400)
+		return
+	}
+	c, data, typ, status := parseCash(m, true)
+	if status != 0 {
+		cashError(w, status)
+		return
+	}
+	if _, err = io.Copy(io.Discard, r.Body); err != nil {
+		cashError(w, cashReadStatus(err))
+		return
+	}
+	err = database.DecideCashRequest(r.Context(), int64(id), rev, c, data, typ)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		cashError(w, 404)
+	case errors.Is(err, db.ErrCashConflict):
+		cashError(w, 409)
+	case err != nil:
+		cashError(w, 500)
+	default:
+		WriteJSON(w, 200, map[string]any{"status": c.Status, "revision": rev + 1})
+	}
 }
