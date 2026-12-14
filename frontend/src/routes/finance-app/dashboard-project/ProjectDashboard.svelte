@@ -50,6 +50,27 @@
   let error = $state(''), busy = $state(false), notice = $state(''), downloadError = $state('');
   let stale = $state(false);
 
+  let exportMonths = $derived([...new Set(entries.flatMap(entry => entry.approved_request
+    ? [entry.date.slice(0, 7), entry.approved_request.date.slice(0, 7)] : [entry.date.slice(0, 7)]))].sort().reverse());
+  let chosenMonth = $state(''), exporting = $state(false), exportError = $state('');
+  let exportMonth = $derived(exportMonths.includes(chosenMonth) ? chosenMonth : exportMonths[0] ?? '');
+  let ledgerSignal: AbortSignal;
+
+  async function exportExcel() {
+    const signal = ledgerSignal, id = routeId, month = exportMonth;
+    if (guest || !project || readyId !== id || !month || exporting || signal.aborted) return;
+    exporting = true; exportError = '';
+    try {
+      const { exportDashboardMonth } = await import('$lib/finance-dashboard-export');
+      if (signal.aborted || guest || routeId !== id || readyId !== id || !exportMonths.includes(month)) return;
+      await exportDashboardMonth(project, entries, month);
+    } catch {
+      if (!signal.aborted && routeId === id) exportError = 'Ekspor Excel gagal. Silakan coba lagi.';
+    } finally {
+      if (!signal.aborted) exporting = false;
+    }
+  }
+
   function reset() {
     search = ''; filters = {}; expanded = undefined; chartMonths = {}; balanceId = undefined;
     selecting = undefined; selectedIds = [];
@@ -59,6 +80,8 @@
     const id = routeId;
     void retry;
     const controller = new AbortController();
+    ledgerSignal = controller.signal;
+    chosenMonth = ''; exporting = false; exportError = '';
     untrack(() => { reset(); closeModal(); busy = false; notice = ''; downloadError = ''; });
     project = undefined; entries = []; readyId = ''; failed = false;
     Promise.all([
@@ -227,6 +250,16 @@
   <header class="ledger-heading">
     <h1>{dashboardTitle}</h1>
     {#if project && readyId === routeId}
+      {#if !guest}
+        <label>Bulan ekspor
+          <select value={exportMonth} disabled={!exportMonth || exporting} onchange={(event) => { chosenMonth = event.currentTarget.value; exportError = ''; }}>
+            {#each exportMonths as month (month)}<option value={month}>{monthLabel(month)}</option>
+            {:else}<option value="">Belum ada transaksi</option>{/each}
+          </select>
+        </label>
+        <button type="button" disabled={!exportMonth || exporting} onclick={exportExcel}>{exporting ? 'Mengekspor…' : 'Ekspor Excel (.xlsx)'}</button>
+        {#if exportError}<p class="ledger-error" role="alert">{exportError}</p>{/if}
+      {/if}
       <label>Cari transaksi <input type="search" bind:value={search} oninput={() => { selectedIds = []; chartMonths = {}; }} /></label>
       <button type="button" onclick={reset} disabled={!activeCount && !search && !expanded && !selecting && !balanceId && !Object.values(chartMonths).some(Boolean)}>Reset Dashboard</button>
     {/if}
