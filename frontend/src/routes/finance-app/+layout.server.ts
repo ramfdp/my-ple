@@ -4,7 +4,7 @@ import { canUseFinance } from '$lib/finance-access';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ cookies, setHeaders, url }) => {
-  const path = url.pathname;
+  void url.pathname; // Recheck authorization when navigating between finance pages.
   setHeaders({ 'cache-control': 'private, no-store' });
   const token = cookies.get('my_ple_session');
   if (!token) redirect(303, '/');
@@ -25,8 +25,5 @@ export const load: LayoutServerLoad = async ({ cookies, setHeaders, url }) => {
 
   const profile = await response.json().catch(() => null);
   const role = profile?.user?.role;
-  const adminReview = typeof role === 'string' && role.trim().toLowerCase() === 'admin'
-    && /^\/finance-app\/pengajuan-kas(?:\/(?:[1-9]\d*|tanpa-proyek))?\/?$/.test(path);
-  if (!canUseFinance(role) && !adminReview) error(403, 'Anda tidak memiliki akses ke halaman ini.');
-  return { adminReview };
+  if (!canUseFinance(role)) error(403, 'Anda tidak memiliki akses ke halaman ini.');
 };
