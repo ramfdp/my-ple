@@ -14,6 +14,7 @@ export interface Entry {
   amount: string;
   hasAttachment: boolean;
   revision: number;
+  approved_request?: { id: number; pic_id: string; item: string; description: string; amount: string; date: string; decision_note?: string | null } | null;
 }
 
 export function cents(amount: string) {
@@ -46,9 +47,16 @@ function ordered(entries: Entry[]) {
   return entries.slice().sort((a, b) => a.date.localeCompare(b.date) || a.sequence - b.sequence || a.id - b.id);
 }
 
+export function recapEntry(entry: Entry): Entry {
+  const request = entry.approved_request;
+  if (entry.kind !== 'in' || !request) return entry;
+  return { ...entry, kind: 'request', picId: request.pic_id, item: request.item, description: request.description,
+    amount: request.amount, date: request.date, hasAttachment: false };
+}
+
 export function monthly(entries: Entry[], source: Source) {
   const groups = new Map<string, { month: string; total: bigint; entries: Entry[] }>();
-  for (const entry of ordered(entries)) {
+  for (const entry of ordered(source === 'rekap' ? entries.map(recapEntry) : entries)) {
     if (!matchesSource(entry.kind, source)) continue;
     const month = entry.date.slice(0, 7);
     const group = groups.get(month) ?? { month, total: 0n, entries: [] };

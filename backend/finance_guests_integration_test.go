@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -189,6 +190,56 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	call(app, "POST", admin, body, c, 401)
 	call(routes, "POST", adminB, invite, staff, 200)
 	cookieB := accept(guestB, lastToken, 204).Result().Cookies()[0]
+	t.Run("posted request details stay with the project ledger", func(t *testing.T) {
+		var rid int64
+		if err := conn.QueryRow(`INSERT INTO cash_requests(project_id,pic_id,requested_date,sequence,item,description,amount,attachment_type,status,decision_note)
+			VALUES($1,'001','2020-02-29',1,'ATK','request details',12.30,'','approved','verified') RETURNING id`, id).Scan(&rid); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			conn.Exec(`DELETE FROM finance_project_entries WHERE cash_request_id=$1`, rid)
+			conn.Exec(`DELETE FROM cash_requests WHERE id=$1`, rid)
+		})
+		if _, err := conn.Exec(`INSERT INTO finance_project_entries(project_id,kind,pic_id,entry_date,sequence,item,description,amount,cash_request_id)
+			VALUES($1,'in','ledger PIC','2020-03-01',1,'','ledger memo',12.30,$2)`, id, rid); err != nil {
+			t.Fatal(err)
+		}
+		check := func(path string, cookie *http.Cookie, linked bool) {
+			t.Helper()
+			w := call(app, "GET", path+"/entries", "", cookie, 200)
+			var body struct{ Entries []map[string]json.RawMessage }
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Entries) != 1 {
+				t.Fatal(w.Body.String())
+			}
+			row := body.Entries[0]
+			if string(row["amount"]) != `"12.30"` {
+				t.Fatal(w.Body.String())
+			}
+			raw, ok := row["approved_request"]
+			if ok != linked {
+				t.Fatalf("approved_request present=%v, want %v: %s", ok, linked, w.Body.String())
+			}
+			if !linked {
+				return
+			}
+			var details map[string]any
+			want := map[string]any{"id": float64(rid), "pic_id": "001", "date": "2020-02-29", "item": "ATK", "amount": "12.30", "description": "request details", "decision_note": "verified"}
+			if err := json.Unmarshal(raw, &details); err != nil || !reflect.DeepEqual(details, want) {
+				t.Fatal(string(raw))
+			}
+		}
+		check(guest, c, true)
+		check(strings.TrimSuffix(admin, "/guests"), staff, true)
+		// The legacy foreign key permits a mismatched project: do not expose its request.
+		if _, err := conn.Exec(`UPDATE cash_requests SET project_id=$1 WHERE id=$2`, idB, rid); err != nil {
+			t.Fatal(err)
+		}
+		check(guest, c, false)
+		check(strings.TrimSuffix(admin, "/guests"), staff, false)
+		if got := strings.TrimSpace(call(app, "GET", guestB+"/entries", "", cookieB, 200).Body.String()); got != `{"entries":[]}` {
+			t.Fatal(got)
+		}
+	})
 	features := []string{"/inventory", "/journal", "/cash-expenses", "/cash-requests"}
 	for _, feature := range features {
 		call(app, "GET", guest+feature, "", c, 200)

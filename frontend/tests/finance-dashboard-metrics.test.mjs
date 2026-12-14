@@ -30,6 +30,23 @@ test('monthly decks and internal requests use separate kinds', async () => {
   assert.equal(monthLabel('2025-01'), 'Januari 2025');
 });
 
+test('rekap projects only already-approved guest requests from the ledger, without posting again', async () => {
+  const { monthly, balances } = await load();
+  const request = { id: 7, date: '2025-05-30', pic_id: 'PIC-A', item: 'ATK', description: 'Spidol', amount: '20.50', decision_note: 'OK' };
+  // Pending and rejected guest requests have no linked ledger row.
+  const posted = { ...record(1, 'in', '2025-06-01', '20.50'), approved_request: request };
+  const manual = record(2, 'in', '2025-06-01', '5');
+  const internal = record(3, 'request', '2025-05-15', '2');
+  const ledger = [posted, manual, internal];
+  const [may] = monthly(ledger, 'rekap');
+  assert.equal(may.total, 2250n);
+  assert.deepEqual(may.entries.map(e => e.id), [3, 1]);
+  assert.equal(may.entries[1].picId, request.pic_id);
+  assert.equal(may.entries[1].approved_request, request);
+  assert.equal(monthly(ledger, 'masuk')[0].total, 2550n);
+  assert.equal(balances(ledger).at(-1).total, 2550n);
+});
+
 test('running saldo includes prior months, skips requests and breaks same-day ties by sequence then id', async () => {
   const { balances, rupiah } = await load();
   const records = [...rows, record(8, 'out', '2025-01-02', '9999999999999999.00', 2)];

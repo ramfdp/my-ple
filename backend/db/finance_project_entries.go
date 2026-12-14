@@ -23,17 +23,28 @@ func financeProjectEntryFKViolation(err error) bool {
 	return errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") && pgErr.ConstraintName == financeProjectEntriesFK
 }
 
+type ApprovedCashRequest struct {
+	ID           int64  `json:"id"`
+	PICID        string `json:"pic_id"`
+	Item         string `json:"item"`
+	Description  string `json:"description"`
+	Amount       string `json:"amount"`
+	Date         string `json:"date"`
+	DecisionNote string `json:"decision_note"`
+}
+
 type FinanceProjectEntry struct {
-	ID            int64  `json:"id"`
-	Kind          string `json:"kind"`
-	PICID         string `json:"picId"`
-	Date          string `json:"date"`
-	Sequence      int    `json:"sequence"`
-	Item          string `json:"item"`
-	Description   string `json:"description"`
-	Amount        string `json:"amount"`
-	HasAttachment bool   `json:"hasAttachment"`
-	Revision      int64  `json:"revision"`
+	ApprovedRequest *ApprovedCashRequest `json:"approved_request,omitempty"`
+	ID              int64                `json:"id"`
+	Kind            string               `json:"kind"`
+	PICID           string               `json:"picId"`
+	Date            string               `json:"date"`
+	Sequence        int                  `json:"sequence"`
+	Item            string               `json:"item"`
+	Description     string               `json:"description"`
+	Amount          string               `json:"amount"`
+	HasAttachment   bool                 `json:"hasAttachment"`
+	Revision        int64                `json:"revision"`
 }
 
 type FinanceCashExpense struct {
@@ -68,9 +79,10 @@ func (db *Database) ListFinanceCashExpenses(ctx context.Context, projectID int64
 
 const entryColumns = `id, kind, pic_id, to_char(entry_date, 'YYYY-MM-DD'), sequence, item, description, amount::text, attachment IS NOT NULL, revision`
 
-func scanFinanceProjectEntry(row interface{ Scan(...any) error }) (FinanceProjectEntry, error) {
+func scanFinanceProjectEntry(row interface{ Scan(...any) error }, extra ...any) (FinanceProjectEntry, error) {
 	var e FinanceProjectEntry
-	err := row.Scan(&e.ID, &e.Kind, &e.PICID, &e.Date, &e.Sequence, &e.Item, &e.Description, &e.Amount, &e.HasAttachment, &e.Revision)
+	columns := []any{&e.ID, &e.Kind, &e.PICID, &e.Date, &e.Sequence, &e.Item, &e.Description, &e.Amount, &e.HasAttachment, &e.Revision}
+	err := row.Scan(append(columns, extra...)...)
 	return e, err
 }
 
@@ -78,9 +90,13 @@ func (db *Database) ListFinanceProjectEntries(ctx context.Context, projectID int
 	// One snapshot distinguishes an empty existing project (the left-join row) from a missing project.
 	rows, err := db.Conn.QueryContext(ctx, `SELECT COALESCE(e.id, 0), COALESCE(e.kind, ''), COALESCE(e.pic_id, ''),
 		COALESCE(to_char(e.entry_date, 'YYYY-MM-DD'), ''), COALESCE(e.sequence, 0), COALESCE(e.item, ''),
-		COALESCE(e.description, ''), COALESCE(e.amount::text, ''), e.attachment IS NOT NULL, COALESCE(e.revision, 0)
+		COALESCE(e.description, ''), COALESCE(e.amount::text, ''), e.attachment IS NOT NULL, COALESCE(e.revision, 0),
+        r.id, COALESCE(r.pic_id,''), COALESCE(r.item,''), COALESCE(r.description,''),
+        COALESCE(r.amount::text,''), COALESCE(to_char(r.requested_date,'YYYY-MM-DD'),''), COALESCE(r.decision_note,'')
 		FROM finance_projects p LEFT JOIN finance_project_entries e ON e.project_id=p.id
-		WHERE p.id=$1 ORDER BY e.entry_date DESC, e.sequence DESC, e.id DESC`, projectID)
+		LEFT JOIN cash_requests r ON r.id=e.cash_request_id AND r.project_id=e.project_id
+            AND e.kind='in' AND r.status='approved'
+        WHERE p.id=$1 ORDER BY e.entry_date DESC, e.sequence DESC, e.id DESC`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -89,9 +105,15 @@ func (db *Database) ListFinanceProjectEntries(ctx context.Context, projectID int
 	found := false
 	for rows.Next() {
 		found = true
-		e, err := scanFinanceProjectEntry(rows)
+		var req ApprovedCashRequest
+		var requestID sql.NullInt64
+		e, err := scanFinanceProjectEntry(rows, &requestID, &req.PICID, &req.Item, &req.Description, &req.Amount, &req.Date, &req.DecisionNote)
 		if err != nil {
 			return nil, err
+		}
+		if requestID.Valid {
+			req.ID = requestID.Int64
+			e.ApprovedRequest = &req
 		}
 		if e.ID != 0 {
 			entries = append(entries, e)

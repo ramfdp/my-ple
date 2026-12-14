@@ -4,7 +4,7 @@
   import { api, APIError, download, upload } from '$lib/api';
   import { projectLabel, type FinanceProject } from '$lib/finance-projects';
   import {
-    attachmentAccept, balances, cents, entryBody, entryError, entryItems, entriesPath, formFields,
+    attachmentAccept, recapEntry, balances, cents, entryBody, entryError, entryItems, entriesPath, formFields,
     formTitle, kindLabels, localDate, maxSequence, monthLabel, monthly, rupiah, type Draft, type Entry, type Source
   } from '$lib/finance-dashboard';
   import './projects.css';
@@ -81,11 +81,12 @@
       && (!filter.proof || entry.hasAttachment === (filter.proof === 'yes'));
   }
 
-  let searched = $derived(entries.filter(entry => [project?.name ?? '', entry.picId, entry.description, entry.item,
-    entry.date, entry.amount, entry.sequence.toString(), kindLabels[entry.kind]].some(value => contains(value, search))));
+  function matchesSearch(entry: Entry) { return [project?.name ?? '', entry.picId, entry.description, entry.item,
+    entry.date, entry.amount, entry.sequence.toString(), kindLabels[entry.kind], entry.approved_request?.decision_note ?? ''].some(value => contains(value, search)); }
+  let searched = $derived(entries.filter(matchesSearch));
   let groups = $derived({
     akumulasi: monthly(searched.filter(entry => filtered(entry, filters.akumulasi)), 'akumulasi'),
-    rekap: monthly(searched.filter(entry => filtered(entry, filters.rekap)), 'rekap'),
+    rekap: monthly(entries.filter(entry => matchesSearch(recapEntry(entry)) && filtered(recapEntry(entry), filters.rekap)), 'rekap'),
     masuk: monthly(searched.filter(entry => filtered(entry, filters.masuk)), 'masuk'),
     keluar: monthly(searched.filter(entry => filtered(entry, filters.keluar)), 'keluar')
   });
@@ -234,7 +235,7 @@
   {:else if !project || readyId !== routeId}<p role="status">Memuat proyek…</p>
   {:else}
     {#if !guest}{#key routeId}<GuestAccess projectId={routeId} />{/key}{/if}
-    <p class="ledger-rule">Aturan MyHIS sementara, menunggu konfirmasi editor: Akumulasi menjumlahkan kas masuk dan keluar (bruto); Saldo adalah kas masuk dikurangi kas keluar sampai transaksi terpilih; Rekap hanya memuat pengajuan internal proyek.</p>
+    <p class="ledger-rule">Aturan MyHIS sementara, menunggu konfirmasi editor: Akumulasi menjumlahkan kas masuk dan keluar (bruto); Saldo adalah kas masuk dikurangi kas keluar sampai transaksi terpilih; Rekap memuat pengajuan internal dan pengajuan tamu yang sudah disetujui.</p>
     {#if notice}<p role="status">{notice}</p>{/if}
     {#if downloadError}<p class="ledger-error" role="alert">{downloadError}</p>{/if}
     <div class="ledger-grid" class:expanded={Boolean(expanded)}>
@@ -244,8 +245,8 @@
             <h2 id={`title-${key}`}>{project.id}. {title} {project.name}</h2>
             <div class="panel-actions">
               {#if key === 'saldo'}
-                <button class="danger" type="button" disabled={!currentBalance} onclick={() => currentBalance && showModal({ mode: 'delete', entry: currentBalance.entry })}>Delete</button>
-                <button class="primary" type="button" disabled={!currentBalance} onclick={() => currentBalance && openForm('akumulasi', currentBalance.entry)}>Edit</button>
+                <button class="danger" type="button" disabled={!currentBalance || Boolean(currentBalance.entry.approved_request)} onclick={() => currentBalance && showModal({ mode: 'delete', entry: currentBalance.entry })}>Delete</button>
+                <button class="primary" type="button" disabled={!currentBalance || Boolean(currentBalance.entry.approved_request)} onclick={() => currentBalance && openForm('akumulasi', currentBalance.entry)}>Edit</button>
                 <button type="button" disabled={currentIndex <= 0} onclick={() => balanceId = visibleBalances[currentIndex - 1]?.entry.id}>Prev</button>
                 <button type="button" disabled={currentIndex < 0 || currentIndex >= visibleBalances.length - 1} onclick={() => balanceId = visibleBalances[currentIndex + 1]?.entry.id}>Next</button>
               {:else}
@@ -270,6 +271,7 @@
               {:else}<p>Tidak ada transaksi untuk menampilkan saldo.</p>{/if}
             {:else if key === 'akumulasi' || key === 'rekap'}
               {@const max = groups[key].reduce((value, group) => group.total > value ? group.total : value, 0n)}
+              {#if key === 'rekap'}<p>{groups.rekap.reduce((n, group) => n + group.entries.length, 0)} pengajuan · {rupiah(groups.rekap.reduce((sum, group) => sum + group.total, 0n))}</p>{/if}
               <figure class:green={key === 'akumulasi'}>
                 <figcaption><span class="legend-dot" aria-hidden="true"></span> SUM Nominal</figcaption>
                 {#if groups[key].length}
@@ -283,11 +285,11 @@
                       </li>
                     {/each}
                   </ul>
-                {:else}<p>{key === 'rekap' ? 'Tidak ada pengajuan internal yang cocok.' : 'Tidak ada transaksi yang cocok.'}</p>{/if}
+                {:else}<p>{key === 'rekap' ? 'Tidak ada pengajuan yang cocok.' : 'Tidak ada transaksi yang cocok.'}</p>{/if}
                 <small>Bulan</small>
               </figure>
               {#each groups[key].filter(group => group.month === chartMonths[key]) as group (group.month)}
-                <h3>{monthLabel(group.month)} · {rupiah(group.total)}</h3>
+                <h3>{monthLabel(group.month)} · {rupiah(group.total)}{key === 'rekap' ? ` · ${group.entries.length} pengajuan` : ''}</h3>
                 <ul class="deck-rows">
                   {#each group.entries as entry (entry.id)}
                     <li>{@render recordRow(entry, entry.description || entry.item || kindLabels[entry.kind], false)}</li>
@@ -376,7 +378,7 @@
         {@const source = editSource(entry)}
         {@const transaction = entry.kind !== 'request'}
         {@const month = entry.date.slice(0, 7)}
-        <h2 id="ledger-modal-title" tabindex="-1">{kindLabels[entry.kind]} {project.name} · #{entry.id}</h2>
+        <h2 id="ledger-modal-title" tabindex="-1">{!transaction && entry.approved_request ? 'Pengajuan tamu disetujui' : kindLabels[entry.kind]} {project.name} · #{!transaction && entry.approved_request ? entry.approved_request.id : entry.id}</h2>
         <dl class="ledger-detail">
           <div><dt>{transaction ? 'Nama PIC' : 'PIC ID'}</dt><dd>{transaction ? unknownPic : entry.picId}</dd></div>
           <div><dt>Nama Project</dt><dd>{project.name}</dd></div>
@@ -386,7 +388,8 @@
           {#if entry.kind !== 'in'}<div><dt>{transaction ? 'Item Pengeluaran' : 'Item Kebutuhan'}</dt><dd>{entry.item || '—'}</dd></div>
           {:else}<div><dt>Jenis</dt><dd>{kindLabels.in}</dd></div>{/if}
           <div><dt>Keterangan</dt><dd>{entry.description || '—'}</dd></div>
-          <div><dt>Nominal</dt><dd>{rupiah(cents(entry.amount))}</dd></div>
+          {#if !transaction && entry.approved_request}<div><dt>Catatan keputusan</dt><dd>{entry.approved_request.decision_note || '—'}</dd></div>{/if}
+          <div><dt>{!transaction && entry.approved_request ? 'Nominal disetujui' : 'Nominal'}</dt><dd>{rupiah(cents(entry.amount))}</dd></div>
           <div><dt>{transaction ? 'Bukti Transaksi' : 'Lampiran'}</dt><dd>{#if entry.hasAttachment}<button type="button" onclick={() => openProof(entry)}>Buka file</button>{:else}—{/if}</dd></div>
           {#if transaction}
             <div><dt>Total {kindLabels[entry.kind]} bulan ini (tanpa filter)</dt><dd>{rupiah(monthly(entries, source).find(group => group.month === month)?.total ?? 0n)}</dd></div>
@@ -394,7 +397,7 @@
           {/if}
         </dl>
         {#if error}<p class="ledger-error" role="alert">{error}</p>{/if}
-        <div class="project-actions"><button type="button" onclick={closeModal}>Tutup</button><button class="danger" type="button" onclick={() => showModal({ mode: 'delete', entry })}>Delete</button><button class="primary" type="button" onclick={() => openForm(source, entry)}>Edit</button></div>
+        <div class="project-actions"><button type="button" onclick={closeModal}>Tutup</button>{#if !entry.approved_request}<button class="danger" type="button" onclick={() => showModal({ mode: 'delete', entry })}>Delete</button><button class="primary" type="button" onclick={() => openForm(source, entry)}>Edit</button>{/if}</div>
       {:else if modal.mode === 'delete'}
         <h2 id="ledger-modal-title" tabindex="-1">Hapus data kas?</h2>
         <p>Data #{modal.entry.id} akan dihapus dari {project.name}. Tindakan ini tidak dapat dibatalkan. Konfirmasi ini mengikuti aturan MyHIS.</p>
