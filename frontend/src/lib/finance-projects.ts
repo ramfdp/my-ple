@@ -1,4 +1,14 @@
-export interface FinanceProject { id: number; name: string; image: string }
+export interface FinanceProject { id: number; name: string; code?: string | null; image: string }
+export function projectLabel(project: Pick<FinanceProject, 'name' | 'code'>) {
+  const code = project.code?.trim();
+  return code ? `${code} / ${project.name}` : project.name;
+}
+export function validProjectCode(code: string) {
+  return !/[^0-9]/.test(code);
+}
+export function projectPayload(name: string, code: string, image?: string) {
+  return {name: name.trim(), code, image};
+}
 export type ImageFilter = 'all' | 'with' | 'without';
 export function filterProjects(rows: FinanceProject[], search: string, image: ImageFilter) {
   const query = search.trim().toLowerCase();

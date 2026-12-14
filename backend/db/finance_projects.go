@@ -4,19 +4,27 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 //go:embed finance_projects.sql
 var financeProjectsSQL string
 
+func IsFinanceProjectCodeConflict(err error) bool {
+	var e *pgconn.PgError
+	return errors.As(err, &e) && e.Code == "23505" && e.ConstraintName == "finance_projects_code_unique"
+}
+
 type FinanceProject struct {
+	Code  string `json:"code"`
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Image string `json:"image"`
 }
 
 func (db *Database) ListFinanceProjects(ctx context.Context) ([]FinanceProject, error) {
-	rows, err := db.Conn.QueryContext(ctx, `SELECT id,name,image FROM finance_projects ORDER BY id DESC`)
+	rows, err := db.Conn.QueryContext(ctx, `SELECT id,name,image,code FROM finance_projects ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -24,27 +32,27 @@ func (db *Database) ListFinanceProjects(ctx context.Context) ([]FinanceProject, 
 	out := []FinanceProject{}
 	for rows.Next() {
 		var p FinanceProject
-		if err := rows.Scan(&p.ID, &p.Name, &p.Image); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Image, &p.Code); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
 	}
 	return out, rows.Err()
 }
-func (db *Database) CreateFinanceProject(ctx context.Context, name, image string) (FinanceProject, error) {
-	p := FinanceProject{Name: name, Image: image}
-	err := db.Conn.QueryRowContext(ctx, `INSERT INTO finance_projects(name,image) VALUES($1,$2) RETURNING id`, name, image).Scan(&p.ID)
+func (db *Database) CreateFinanceProject(ctx context.Context, name, image, code string) (FinanceProject, error) {
+	p := FinanceProject{Name: name, Image: image, Code: code}
+	err := db.Conn.QueryRowContext(ctx, `INSERT INTO finance_projects(name,image,code) VALUES($1,$2,$3) RETURNING id`, name, image, code).Scan(&p.ID)
 	return p, err
 }
 func (db *Database) GetFinanceProject(ctx context.Context, id int64) (FinanceProject, error) {
 	p := FinanceProject{ID: id}
-	err := db.Conn.QueryRowContext(ctx, `SELECT name,image FROM finance_projects WHERE id=$1`, id).Scan(&p.Name, &p.Image)
+	err := db.Conn.QueryRowContext(ctx, `SELECT name,image,code FROM finance_projects WHERE id=$1`, id).Scan(&p.Name, &p.Image, &p.Code)
 	return p, err
 }
 
-func (db *Database) UpdateFinanceProject(ctx context.Context, id int64, name string, image *string) (FinanceProject, error) {
+func (db *Database) UpdateFinanceProject(ctx context.Context, id int64, name string, image, code *string) (FinanceProject, error) {
 	p := FinanceProject{ID: id}
-	err := db.Conn.QueryRowContext(ctx, `UPDATE finance_projects SET name=$2,image=COALESCE($3,image) WHERE id=$1 RETURNING name,image`, id, name, image).Scan(&p.Name, &p.Image)
+	err := db.Conn.QueryRowContext(ctx, `UPDATE finance_projects SET name=$2,image=COALESCE($3,image),code=COALESCE($4,code) WHERE id=$1 RETURNING name,image,code`, id, name, image, code).Scan(&p.Name, &p.Image, &p.Code)
 	return p, err
 }
 

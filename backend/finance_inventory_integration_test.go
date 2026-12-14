@@ -139,7 +139,7 @@ func TestPostgresFinanceInventoryLifecycle(t *testing.T) {
 		return inventoryTestCall(t, h, inventoryTestRequest(t, method, path, fields, photo, token, inventoryOrigin, revision), want)
 	}
 	call("GET", inventoryPath, nil, nil, "", 200)
-	p, err := database.CreateFinanceProject(context.Background(), "Inventory Project", "")
+	p, err := database.CreateFinanceProject(context.Background(), "Inventory Project", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestPostgresFinanceInventoryLifecycle(t *testing.T) {
 	call("DELETE", path, nil, nil, `"1"`, 412)
 	call("PATCH", path, fields, replacement, `"2"`, 200)
 	assertPhoto(call("GET", imagePath, nil, nil, "", 200), replacement)
-	if _, err := database.UpdateFinanceProject(context.Background(), p.ID, "Renamed project", nil); err != nil {
+	if _, err := database.UpdateFinanceProject(context.Background(), p.ID, "Renamed project", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	item.ProjectName, item.Revision = "Renamed project", 3
@@ -256,7 +256,7 @@ func TestPostgresFinanceInventoryLifecycle(t *testing.T) {
 
 func TestPostgresFinanceInventoryUpload(t *testing.T) {
 	conn, database, h, token, _ := inventoryTestSetup(t)
-	p, err := database.CreateFinanceProject(context.Background(), "Inventory upload test", "")
+	p, err := database.CreateFinanceProject(context.Background(), "Inventory upload test", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

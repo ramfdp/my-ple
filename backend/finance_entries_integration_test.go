@@ -76,7 +76,7 @@ func TestPostgresFinanceEntries(t *testing.T) {
 	}
 	project := func(name string) (string, string) {
 		t.Helper()
-		p, err := database.CreateFinanceProject(ctx, name, "")
+		p, err := database.CreateFinanceProject(ctx, name, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

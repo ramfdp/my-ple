@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import { onMount, tick } from 'svelte';
   import { api } from '$lib/api';
-  import { filterProjects, imageError, readImage, type FinanceProject, type ImageFilter } from '$lib/finance-projects';
+  import { filterProjects, projectLabel, projectPayload, validProjectCode, imageError, readImage, type FinanceProject, type ImageFilter } from '$lib/finance-projects';
   import './projects.css';
 
   let { title, projectBase, manageProjects = false, children }: { title: string; projectBase: string; manageProjects?: boolean; children?: Snippet } = $props();
@@ -13,7 +13,7 @@
   const projectsPath = '/finance/projects';
   let openMenu = $state<number>(), selected = $state<FinanceProject>(), deleting = $state(false);
   let addButton: HTMLButtonElement;
-  let dialog: HTMLDialogElement, name = $state(''), files = $state<FileList>(), saving = $state(false), message = $state('');
+  let dialog: HTMLDialogElement, name = $state(''), code = $state(''), files = $state<FileList>(), saving = $state(false), message = $state('');
   let dialogTitle = $derived(deleting ? 'Hapus proyek' : selected ? 'Edit proyek' : 'Tambah proyek');
   async function load() {
     loading = true; failed = false;
@@ -38,6 +38,7 @@
     selected = project;
     deleting = remove;
     name = project?.name ?? '';
+    code = project?.code ?? '';
     files = new DataTransfer().files;
     message = '';
     await tick();
@@ -50,7 +51,7 @@
     const path = id === undefined ? projectsPath : `${projectsPath}/${id}`;
     const file = files?.[0];
     if (!deleting) {
-      message = !name.trim() ? 'Masukkan nama proyek.' : imageError(file);
+      message = !name.trim() ? 'Masukkan nama proyek.' : !validProjectCode(code) ? 'Gunakan hanya angka untuk kode proyek.' : imageError(file);
       if (message) return;
     }
     saving = true;
@@ -62,7 +63,7 @@
         const image = file ? await readImage(file) : undefined;
         const {project} = await api<{project:FinanceProject}>(path, {
           method: id === undefined ? 'POST' : 'PATCH',
-          body: JSON.stringify({name:name.trim(), image})
+          body: JSON.stringify(projectPayload(name, code, image))
         });
         if (id === undefined) {
           projects = [...projects, project];
@@ -74,7 +75,7 @@
       }
       await tick();
       dialog.close();
-    } catch { message = deleting ? 'Proyek belum terhapus. Coba lagi.' : 'Proyek belum tersimpan. Periksa nama atau gambar dan coba lagi.'; }
+    } catch { message = deleting ? 'Proyek belum terhapus. Coba lagi.' : 'Proyek belum tersimpan. Periksa kode, nama, atau gambar dan coba lagi.'; }
     finally { saving = false; }
   }
 </script>
@@ -96,7 +97,7 @@
       <li>
         <a class="project-card" href={`${projectBase}/${project.id}`}>
           <div class="project-cover">{#if project.image}<img src={project.image} alt="" />{:else}<span aria-hidden="true">{project.name.slice(0,1)}</span>{/if}</div>
-          <strong>{project.name}</strong>
+          <strong>{projectLabel(project)}</strong>
         </a>
         {#if manageProjects}
           <div class="project-menu" class:expanded={openMenu === project.id}>
@@ -122,6 +123,7 @@
       {#if deleting}
         <p>Hapus proyek <strong>{selected?.name}</strong> secara permanen?</p>
       {:else}
+        <label>Kode Proyek (opsional)<input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="504" title="Gunakan hanya angka (0–9)" bind:value={code} disabled={saving} /></label>
         <label>Nama proyek<input required bind:value={name} disabled={saving} /></label>
         {#if selected?.image}<img class="project-current-image" src={selected.image} alt="Gambar proyek saat ini" />{/if}
         <label>{selected ? 'Ganti gambar proyek (opsional)' : 'Gambar proyek (opsional)'}<input type="file" accept="image/png,image/jpeg,image/webp" bind:files disabled={saving} /></label>

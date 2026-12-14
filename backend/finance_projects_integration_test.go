@@ -25,7 +25,7 @@ func TestPostgresFinanceProjects(t *testing.T) {
 	}
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
-	if _, e := conn.Exec(`CREATE TEMP TABLE finance_projects (LIKE public.finance_projects INCLUDING ALL); CREATE TEMP SEQUENCE test_project_id; ALTER TABLE finance_projects ALTER COLUMN id SET DEFAULT nextval('test_project_id')`); e != nil {
+	if _, e := conn.Exec(`CREATE TEMP TABLE finance_projects (LIKE public.finance_projects INCLUDING DEFAULTS INCLUDING CONSTRAINTS); CREATE UNIQUE INDEX finance_projects_code_unique ON finance_projects(code) WHERE code <> ''; CREATE TEMP SEQUENCE test_project_id; ALTER TABLE finance_projects ALTER COLUMN id SET DEFAULT nextval('test_project_id')`); e != nil {
 		t.Fatal(e)
 	}
 	call := func(role, method, path, body string, want int) string {
@@ -43,7 +43,10 @@ func TestPostgresFinanceProjects(t *testing.T) {
 	if got := call("Finance", "GET", path, "", 200); got != `{"projects":[]}` {
 		t.Fatal(got)
 	}
-	created := call("Finance", "POST", path, `{"name":"  Konstruksi  "}`, 201)
+	created := call("Finance", "POST", path, `{"name":"  Konstruksi  ","code":"00504"}`, 201)
+	if !strings.Contains(created, `"code":"00504"`) {
+		t.Fatal(created)
+	}
 	var result struct {
 		Project db.FinanceProject `json:"project"`
 	}
@@ -73,6 +76,30 @@ func TestPostgresFinanceProjects(t *testing.T) {
 	if got := call("Keuangan", "GET", projectPath, "", 200); got != renamed {
 		t.Fatal(got)
 	}
+	if !strings.Contains(renamed, `"code":"00504"`) {
+		t.Fatal(renamed)
+	}
+	for _, body := range []string{`{"name":"Bad","code":"PRJ-504"}`, `{"name":"Bad","code":"５０４"}`, `{"name":"Bad","code":504}`, `{"name":"Bad","code":null}`} {
+		call("Finance", "POST", path, body, 400)
+	}
+	call("Finance", "POST", path, `{"name":"Duplicate","code":"00504"}`, 409)
+	var second struct{ Project db.FinanceProject }
+	body := call("Finance", "POST", path, `{"name":"Second","code":"504"}`, 201)
+	if err := json.Unmarshal([]byte(body), &second); err != nil || second.Project.Code != "504" {
+		t.Fatal(body)
+	}
+	call("Finance", "PATCH", projectPath, `{"name":"Conflict","code":"504"}`, 409)
+	if got := call("Finance", "GET", projectPath, "", 200); got != renamed {
+		t.Fatal(got)
+	}
+	cleared := call("Finance", "PATCH", projectPath, `{"name":"Renovasi","code":""}`, 200)
+	if !strings.Contains(cleared, `"code":""`) {
+		t.Fatal(cleared)
+	}
+	secondPath := fmt.Sprintf("%s/%d", path, second.Project.ID)
+	call("Finance", "PATCH", secondPath, `{"name":"Second","code":"00504"}`, 200)
+	call("Finance", "PATCH", secondPath, `{"name":"Second","code":""}`, 200)
+	call("Finance", "DELETE", secondPath, "", 204)
 	if got := call("Keuangan", "DELETE", projectPath, "", 204); got != "" {
 		t.Fatal(got)
 	}

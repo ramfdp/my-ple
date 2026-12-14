@@ -151,7 +151,7 @@ func TestPostgresCashProject(t *testing.T) {
 		req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
 		return serveCash(h, req)
 	}
-	project, err := database.CreateFinanceProject(context.Background(), "Cash request scope", "")
+	project, err := database.CreateFinanceProject(context.Background(), "Cash request scope", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

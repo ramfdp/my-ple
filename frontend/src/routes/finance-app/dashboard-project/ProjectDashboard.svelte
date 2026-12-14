@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
   import { api, APIError, download, upload } from '$lib/api';
-  import type { FinanceProject } from '$lib/finance-projects';
+  import { projectLabel, type FinanceProject } from '$lib/finance-projects';
   import {
     attachmentAccept, balances, cents, entryBody, entryError, entryItems, entriesPath, formFields,
     formTitle, kindLabels, localDate, maxSequence, monthLabel, monthly, rupiah, type Draft, type Entry, type Source
@@ -37,6 +37,7 @@
 
   let routeId = $derived(page.params.id ?? '');
   let project = $state<FinanceProject>();
+  let dashboardTitle = $derived(project ? projectLabel(project) : 'Detail proyek');
   let entries = $state<Entry[]>([]);
   let readyId = $state(''), failed = $state(false), retry = $state(0);
   let search = $state(''), filters = $state<Partial<Record<Source, Filter>>>({});
@@ -215,7 +216,7 @@
   }
 </script>
 
-<svelte:head><title>{project?.name ?? 'Detail proyek'} | Finance App</title></svelte:head>
+<svelte:head><title>{dashboardTitle} | Finance App</title></svelte:head>
 <main class="dashboard-page project-page finance-ledger" data-sveltekit-preload-data="off">
   {#if guest}
     <a href={`/tamu/proyek/${routeId}`}>← Finance App</a>
@@ -223,7 +224,7 @@
     <a href="/finance-app/dashboard-project">← Dashboard Project</a>
   {/if}
   <header class="ledger-heading">
-    <h1>{project?.name ?? 'Detail proyek'}</h1>
+    <h1>{dashboardTitle}</h1>
     {#if project && readyId === routeId}
       <label>Cari transaksi <input type="search" bind:value={search} oninput={() => { selectedIds = []; chartMonths = {}; }} /></label>
       <button type="button" onclick={reset} disabled={!activeCount && !search && !expanded && !selecting && !balanceId && !Object.values(chartMonths).some(Boolean)}>Reset Dashboard</button>

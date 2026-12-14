@@ -55,9 +55,9 @@ func validProjectImage(s string) bool {
 
 type financeProjectStore interface {
 	ListFinanceProjects(context.Context) ([]db.FinanceProject, error)
-	CreateFinanceProject(context.Context, string, string) (db.FinanceProject, error)
+	CreateFinanceProject(context.Context, string, string, string) (db.FinanceProject, error)
 	GetFinanceProject(context.Context, int64) (db.FinanceProject, error)
-	UpdateFinanceProject(context.Context, int64, string, *string) (db.FinanceProject, error)
+	UpdateFinanceProject(context.Context, int64, string, *string, *string) (db.FinanceProject, error)
 	DeleteFinanceProject(context.Context, int64) error
 }
 
@@ -70,28 +70,36 @@ func canUseFinance(role string) bool {
 	}
 }
 
-func readFinanceProject(w http.ResponseWriter, r *http.Request) (name string, image *string, message string) {
+func readFinanceProject(w http.ResponseWriter, r *http.Request) (name string, image, code *string, message string) {
 	var in struct {
 		Name  string          `json:"name"`
+		Code  json.RawMessage `json:"code"`
 		Image json.RawMessage `json:"image"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 384<<10))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
-		return "", nil, "JSON proyek tidak valid."
+		return "", nil, nil, "JSON proyek tidak valid."
 	}
 	name = strings.TrimSpace(in.Name)
 	if name == "" || utf8.RuneCountInString(name) > 120 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return "", nil, "Nama proyek tidak valid."
+		return "", nil, nil, "Nama proyek tidak valid."
+	}
+	if in.Code != nil {
+		var value string
+		if string(in.Code) == "null" || json.Unmarshal(in.Code, &value) != nil || len(value) > 120 || strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+			return "", nil, nil, "Kode proyek harus berupa angka (maksimal 120 digit)."
+		}
+		code = &value
 	}
 	if in.Image != nil {
 		var value string
 		if string(in.Image) == "null" || json.Unmarshal(in.Image, &value) != nil || !validProjectImage(value) {
-			return "", nil, "Gambar proyek tidak valid."
+			return "", nil, nil, "Gambar proyek tidak valid."
 		}
 		image = &value
 	}
-	return name, image, ""
+	return name, image, code, ""
 }
 
 func financeProjectFilter(r *http.Request, allowUnassigned bool) (int64, bool) {
@@ -131,7 +139,7 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 		WriteJSON(w, 200, map[string]any{"projects": projects})
 		return
 	case r.URL.Path == path && r.Method == http.MethodPost:
-		name, image, message := readFinanceProject(w, r)
+		name, image, code, message := readFinanceProject(w, r)
 		if message != "" {
 			fail(400, message)
 			return
@@ -139,7 +147,10 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 		if image == nil {
 			image = new(string)
 		}
-		p, err = store.CreateFinanceProject(r.Context(), name, *image)
+		if code == nil {
+			code = new(string)
+		}
+		p, err = store.CreateFinanceProject(r.Context(), name, *image, *code)
 		status = 201
 	case r.URL.Path != path && (r.Method == http.MethodGet || r.Method == http.MethodPatch || r.Method == http.MethodDelete):
 		id, e := strconv.ParseUint(strings.TrimPrefix(r.URL.Path, path+"/"), 10, 31)
@@ -151,18 +162,22 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 		case http.MethodGet:
 			p, err = store.GetFinanceProject(r.Context(), int64(id))
 		case http.MethodPatch:
-			name, image, message := readFinanceProject(w, r)
+			name, image, code, message := readFinanceProject(w, r)
 			if message != "" {
 				fail(400, message)
 				return
 			}
-			p, err = store.UpdateFinanceProject(r.Context(), int64(id), name, image)
+			p, err = store.UpdateFinanceProject(r.Context(), int64(id), name, image, code)
 		case http.MethodDelete:
 			err = store.DeleteFinanceProject(r.Context(), int64(id))
 			status = http.StatusNoContent
 		}
 	default:
 		fail(405, "Metode tidak diizinkan.")
+		return
+	}
+	if db.IsFinanceProjectCodeConflict(err) {
+		fail(409, "Kode proyek sudah digunakan.")
 		return
 	}
 	if errors.Is(err, sql.ErrNoRows) {

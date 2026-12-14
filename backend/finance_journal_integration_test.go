@@ -42,7 +42,7 @@ func journalTestCall(t *testing.T, h http.Handler, method, path, body, token, re
 
 func journalTestProject(t *testing.T, database *db.Database, name string) db.FinanceProject {
 	t.Helper()
-	p, err := database.CreateFinanceProject(t.Context(), name, "")
+	p, err := database.CreateFinanceProject(t.Context(), name, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

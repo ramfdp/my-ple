@@ -44,7 +44,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		return inventoryTestCall(t, h, r, want)
 	}
 	newProject := func() (int64, string, string) {
-		p, err := database.CreateFinanceProject(context.Background(), "Finance guest test", "")
+		p, err := database.CreateFinanceProject(context.Background(), "Finance guest test", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
