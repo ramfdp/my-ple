@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GuestBack from '../GuestBack.svelte';
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
   import { api, APIError, download, upload } from '$lib/api';
@@ -9,8 +10,8 @@
   } from '$lib/finance-dashboard';
   import './projects.css';
   import GuestAccess from './GuestAccess.svelte';
-  let { guest = false }: { guest?: boolean } = $props();
-  const projectPath = (id: string) => `/${guest ? 'guest' : 'finance'}/projects/${encodeURIComponent(id)}`;
+  let { guestProject }: { guestProject?: FinanceProject } = $props();
+  const guest = $derived(!!guestProject);
   import './[id]/dashboard.css';
 
   const panels = [
@@ -85,7 +86,7 @@
     untrack(() => { reset(); closeModal(); busy = false; notice = ''; downloadError = ''; });
     project = undefined; entries = []; readyId = ''; failed = false;
     Promise.all([
-      api<{ project: FinanceProject }>(projectPath(id), { signal: controller.signal }),
+      guestProject ? { project: guestProject } : api<{ project: FinanceProject }>(`/finance/projects/${encodeURIComponent(id)}`, { signal: controller.signal }),
       api<{ entries: Entry[] }>(entriesPath(id, undefined, guest), { signal: controller.signal })
     ]).then(([info, data]) => {
       if (controller.signal.aborted) return;
@@ -243,7 +244,7 @@
 <svelte:head><title>{dashboardTitle} | Finance App</title></svelte:head>
 <main class="dashboard-page project-page finance-ledger" data-sveltekit-preload-data="off">
   {#if guest}
-    <a href={`/tamu/proyek/${routeId}`}>← Finance App</a>
+    <GuestBack projectId={routeId} />
   {:else}
     <a href="/finance-app/dashboard-project">← Dashboard Project</a>
   {/if}

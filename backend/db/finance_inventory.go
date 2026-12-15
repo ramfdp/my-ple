@@ -21,6 +21,7 @@ func financeInventoryFKViolation(err error) bool {
 }
 
 type InventoryItem struct {
+	Thumbnail    []byte `json:"-"`
 	ID           int64  `json:"id"`
 	Revision     int64  `json:"revision"`
 	ProjectID    int64  `json:"projectId"`
@@ -68,9 +69,9 @@ func (db *Database) ListFinanceInventory(ctx context.Context, projectID int64) (
 
 func (db *Database) CreateFinanceInventoryItem(ctx context.Context, i InventoryItem, photo []byte, typ string) (InventoryItem, error) {
 	item, err := scanInventoryItem(db.Conn.QueryRowContext(ctx, `WITH saved AS (
-  INSERT INTO finance_inventory (project_id, pic_id, name, category, quantity, serial_number, description, photo, photo_type)
-  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`+inventoryReturning+`) `+inventorySelect+`FROM saved`+inventoryJoin,
-		i.ProjectID, i.PICID, i.Name, i.Category, i.Quantity, i.SerialNumber, i.Description, photo, typ))
+  INSERT INTO finance_inventory (project_id, pic_id, name, category, quantity, serial_number, description, photo, photo_type, thumbnail)
+  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`+inventoryReturning+`) `+inventorySelect+`FROM saved`+inventoryJoin,
+		i.ProjectID, i.PICID, i.Name, i.Category, i.Quantity, i.SerialNumber, i.Description, photo, typ, i.Thumbnail))
 	if financeInventoryFKViolation(err) {
 		return item, sql.ErrNoRows
 	}
@@ -98,10 +99,10 @@ func (db *Database) UpdateFinanceInventoryItem(ctx context.Context, id, expected
 		return InventoryItem{}, err
 	}
 	item, err := scanInventoryItem(tx.QueryRowContext(ctx, `WITH saved AS (
-  UPDATE finance_inventory SET revision=revision+1, pic_id=$2, name=$3, category=$4, quantity=$5, serial_number=$6, description=$7,
-    photo=COALESCE($8,photo), photo_type=COALESCE(NULLIF($9,''),photo_type)
+  UPDATE finance_inventory SET revision=revision+1, pic_id=CASE WHEN $10::integer=0 THEN $2 ELSE pic_id END, name=$3, category=$4, quantity=$5, serial_number=$6, description=$7,
+    thumbnail=COALESCE($11,thumbnail), photo=COALESCE($8,photo), photo_type=COALESCE(NULLIF($9,''),photo_type)
   WHERE id=$1`+inventoryReturning+`) `+inventorySelect+`FROM saved`+inventoryJoin,
-		id, i.PICID, i.Name, i.Category, i.Quantity, i.SerialNumber, i.Description, photo, typ))
+		id, i.PICID, i.Name, i.Category, i.Quantity, i.SerialNumber, i.Description, photo, typ, scope, i.Thumbnail))
 	if err != nil {
 		return item, err
 	}
@@ -121,6 +122,18 @@ func (db *Database) DeleteFinanceInventoryItem(ctx context.Context, id, expected
 		return err
 	}
 	return tx.Commit()
+}
+
+func (db *Database) FinanceInventoryThumbnail(ctx context.Context, id, scope int64) ([]byte, int64, error) {
+	var thumbnail []byte
+	var revision int64
+	err := db.Conn.QueryRowContext(ctx, `SELECT thumbnail, revision FROM finance_inventory WHERE id=$1 AND ($2::integer=0 OR project_id=$2)`, id, scope).Scan(&thumbnail, &revision)
+	return thumbnail, revision, err
+}
+
+func (db *Database) SaveInventoryThumbnail(ctx context.Context, id, revision int64, thumbnail []byte) error {
+	_, err := db.Conn.ExecContext(ctx, `UPDATE finance_inventory SET thumbnail=$3 WHERE id=$1 AND revision=$2 AND thumbnail IS NULL`, id, revision, thumbnail)
+	return err
 }
 
 func (db *Database) FinanceInventoryPhoto(ctx context.Context, id, scope int64) ([]byte, string, error) {

@@ -16,4 +16,6 @@ CREATE TABLE IF NOT EXISTS finance_journal (
     )
 );
 
+ALTER TABLE finance_journal ADD COLUMN IF NOT EXISTS pic_id text NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS finance_journal_project_idx ON finance_journal (project_id);

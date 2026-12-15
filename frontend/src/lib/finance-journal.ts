@@ -11,7 +11,7 @@ export interface JournalFields {
   amount: string;
   description: string;
 }
-export type JournalEntry = JournalFields & { id: number; revision: number; projectName: string };
+export type JournalEntry = JournalFields & { id: number; revision: number; projectName: string; picId: string };
 export type JournalDraft = Omit<JournalFields, 'projectId'> & { projectId?: number };
 export type JournalGroup = { id: number; name: string; total: bigint };
 

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"golang.org/x/image/draw"
 	"image"
+	"image/png"
 	"io"
 	"mime"
 	"my-ple-backend/db"
@@ -20,7 +22,7 @@ const inventoryPath = "/finance/inventory"
 const maxInventoryPhoto = 1 << 20
 const maxInventoryBody = maxInventoryPhoto + (64 << 10)
 
-func readInventoryItem(w http.ResponseWriter, r *http.Request, creating bool) (item db.InventoryItem, photo []byte, typ string, status int, message string) {
+func readInventoryItem(w http.ResponseWriter, r *http.Request, creating bool, guestPIC string) (item db.InventoryItem, photo []byte, typ string, status int, message string) {
 	const invalid = "Formulir inventaris tidak valid."
 	const tooLarge = "Foto inventaris maksimal 1 MiB."
 	if r.ContentLength > maxInventoryBody {
@@ -59,7 +61,7 @@ func readInventoryItem(w http.ResponseWriter, r *http.Request, creating bool) (i
 			if len(raw) > limit {
 				return item, nil, "", 413, tooLarge
 			}
-			typ = verifiedInventoryPhotoType(raw)
+			typ, item.Thumbnail = inventoryThumbnail(raw)
 			if part.FileName() == "" || typ == "" {
 				return item, nil, "", 400, "Foto harus berupa JPEG, PNG, atau WEBP yang valid, maksimal 2048 × 2048 piksel."
 			}
@@ -84,6 +86,9 @@ func readInventoryItem(w http.ResponseWriter, r *http.Request, creating bool) (i
 			return item, nil, "", 400, "Pilih proyek yang valid."
 		}
 		item.ProjectID = int64(project)
+		if guestPIC != "" {
+			fields["picId"] = guestPIC
+		}
 		if photo == nil {
 			return item, nil, "", 400, "Foto wajib diisi."
 		}
@@ -124,20 +129,29 @@ func inventoryPhotoExtension(typ string) string {
 	}
 }
 
-func verifiedInventoryPhotoType(raw []byte) string {
+func inventoryThumbnail(raw []byte) (string, []byte) {
 	typ := http.DetectContentType(raw)
 	format := inventoryPhotoExtension(typ)
 	if format == "" {
-		return ""
+		return "", nil
 	}
 	cfg, actual, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || actual != format || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 2048 || cfg.Height > 2048 {
-		return ""
+		return "", nil
 	}
-	if _, _, err := image.Decode(bytes.NewReader(raw)); err != nil {
-		return ""
+	src, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return "", nil
 	}
-	return typ
+	longest := max(cfg.Width, cfg.Height)
+	size := min(104, longest)
+	dst := image.NewRGBA(image.Rect(0, 0, max(1, cfg.Width*size/longest), max(1, cfg.Height*size/longest)))
+	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	var buf bytes.Buffer
+	if png.Encode(&buf, dst) != nil {
+		return "", nil
+	}
+	return typ, buf.Bytes()
 }
 
 func FinanceInventory(database *db.Database, w http.ResponseWriter, r *http.Request, role string) {
@@ -147,10 +161,10 @@ func FinanceInventory(database *db.Database, w http.ResponseWriter, r *http.Requ
 		fail(403, "Akses ditolak.")
 		return
 	}
-	serveInventory(database, w, r, inventoryPath, 0)
+	serveInventory(database, w, r, inventoryPath, 0, "")
 }
 
-func serveInventory(database *db.Database, w http.ResponseWriter, r *http.Request, base string, scope int64) {
+func serveInventory(database *db.Database, w http.ResponseWriter, r *http.Request, base string, scope int64, guestPIC string) {
 	fail := func(status int, message string) { WriteJSON(w, status, map[string]string{"error": message}) }
 	allow := []string{http.MethodGet, http.MethodPost}
 	var id uint64
@@ -209,7 +223,23 @@ func serveInventory(database *db.Database, w http.ResponseWriter, r *http.Reques
 		} else {
 			var raw []byte
 			var typ string
-			raw, typ, err = database.FinanceInventoryPhoto(ctx, int64(id), scope)
+			if r.URL.Query().Get("thumbnail") == "1" {
+				typ = "image/png"
+				var revision int64
+				raw, revision, err = database.FinanceInventoryThumbnail(ctx, int64(id), scope)
+				if err == nil && raw == nil {
+					// Older rows have no thumbnail until their first preview.
+					raw, _, err = database.FinanceInventoryPhoto(ctx, int64(id), scope)
+					if err == nil {
+						_, raw = inventoryThumbnail(raw)
+						if raw != nil {
+							err = database.SaveInventoryThumbnail(ctx, int64(id), revision, raw)
+						}
+					}
+				}
+			} else {
+				raw, typ, err = database.FinanceInventoryPhoto(ctx, int64(id), scope)
+			}
 			if err == nil {
 				ext := inventoryPhotoExtension(typ)
 				if ext == "" || http.DetectContentType(raw) != typ {
@@ -225,7 +255,7 @@ func serveInventory(database *db.Database, w http.ResponseWriter, r *http.Reques
 		}
 	case http.MethodPost, http.MethodPatch:
 		creating := r.Method == http.MethodPost
-		item, photo, typ, invalid, message := readInventoryItem(w, r, creating)
+		item, photo, typ, invalid, message := readInventoryItem(w, r, creating, guestPIC)
 		if invalid != 0 {
 			fail(invalid, message)
 			return

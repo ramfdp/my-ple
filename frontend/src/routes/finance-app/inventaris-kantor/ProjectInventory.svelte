@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GuestBack from '../GuestBack.svelte';
   import { onMount, tick } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import { api, APIError, apiUrl, upload } from '$lib/api';
@@ -8,7 +9,8 @@
   import type { FinanceProject } from '$lib/finance-projects';
   import '../pengajuan-kas/inbox.css';
 
-  let { projectId, guest = false }: { projectId: string; guest?: boolean } = $props();
+  let { projectId, guestProject, picCode = '' }: { projectId: string; guestProject?: FinanceProject; picCode?: string } = $props();
+  const guest = $derived(!!guestProject);
   let inventoryPath = $derived(guest ? `/guest/projects/${projectId}/inventory` : internalPath);
   let project = $state<FinanceProject>();
   let items = $state<InventoryItem[]>([]);
@@ -60,8 +62,8 @@
     loading = true; loadError = '';
     try {
       const options = { cache: 'no-store' as const, signal: lifetime.signal };
-      const { project: activeProject } = await api<{ project: FinanceProject }>(
-        `${guest ? "/guest/projects/" : "/finance/projects/"}${encodeURIComponent(projectId)}`, options);
+      const activeProject = guestProject ?? (await api<{ project: FinanceProject }>(
+        `/finance/projects/${encodeURIComponent(projectId)}`, options)).project;
       const data = await api<{ items: InventoryItem[] }>(`${inventoryPath}?projectId=${activeProject.id}`, options);
       if (!lifetime.signal.aborted) {
         project = activeProject;
@@ -110,7 +112,7 @@
   }
 
   function blankDraft(item?: InventoryItem): InventoryDraft {
-    return { projectId: item?.projectId ?? project?.id, picId: item?.picId ?? '', name: item?.name ?? '', category: item?.category ?? '',
+    return { projectId: item?.projectId ?? project?.id, picId: item?.picId ?? (guest ? picCode : ''), name: item?.name ?? '', category: item?.category ?? '',
       quantity: item?.quantity?.toString() ?? '', serialNumber: item?.serialNumber ?? '', description: item?.description ?? '' };
   }
 
@@ -156,7 +158,7 @@
 
   async function save(event: SubmitEvent, item?: InventoryItem) {
     event.preventDefault();
-    if (busy || stale || fileError) return;
+    if (busy || stale || fileError || (guest && !item && !picCode)) return;
     error = inventoryError(draft, file, Boolean(item));
     if (error) return;
     busy = true; notice = '';
@@ -202,7 +204,7 @@
   {#if notice}<p role="status" class="inbox-note">{notice}</p>{/if}
   <div class="inbox-surface">
     <header class="inbox-toolbar">
-      <div class="inbox-actions"><a href={guest ? `/tamu/proyek/${projectId}` : "/finance-app/inventaris-kantor"}>{guest ? 'Finance App' : 'Inventaris Kantor'}</a><span aria-hidden="true">›</span><h1>{project?.name ?? 'Inventaris Kantor'}</h1></div>
+      <div class="inbox-actions">{#if guest}<GuestBack projectId={projectId} />{:else}<a href="/finance-app/inventaris-kantor">Inventaris Kantor</a>{/if}<span aria-hidden="true">›</span><h1>{project?.name ?? 'Inventaris Kantor'}</h1></div>
       <div class="inbox-actions">
         <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openMutation({ mode: 'form' })}><span aria-hidden="true">＋</span> Add</button>
         <button type="button" class="inbox-icon" class:active={filterCount > 0 || !!category} aria-label="Filter" aria-haspopup="dialog" title="Filter" onclick={openFilter}>
@@ -228,7 +230,7 @@
               <ul>
                 {#each group.items as item (item.id)}
                   <li><button type="button" class="inventory-card" id={`inventory-card-${item.id}`} aria-expanded={opened === item.id} onclick={() => openDetail(item.id)}>
-                    <span class="inventory-thumbnail">{#key item.revision}<img src={photoUrl(item)} alt="" width="52" height="52" loading="lazy" onerror={event => event.currentTarget.setAttribute('hidden', '')} />{/key}</span>
+                    <span class="inventory-thumbnail">{#key item.revision}<img src={photoUrl(item) + '&thumbnail=1'} alt="" width="52" height="52" loading="lazy" onerror={event => event.currentTarget.setAttribute('hidden', '')} />{/key}</span>
                     <strong>{item.name}</strong>
                   </button></li>
                 {/each}
@@ -292,12 +294,13 @@
       {@const item = modal.item}
       <form onsubmit={event => save(event, item)}>
         <header class="inbox-toolbar"><h2 id="inventory-mutation-title">Inventaris Kantor Form</h2>
-          <div class="inbox-actions"><button type="button" disabled={busy} onclick={cancelMutation}>Cancel</button><button type="submit" class="inbox-primary" disabled={busy || stale || !!fileError}>Save</button></div>
+          <div class="inbox-actions"><button type="button" disabled={busy} onclick={cancelMutation}>Cancel</button><button type="submit" class="inbox-primary" disabled={busy || stale || !!fileError || (guest && !item && !picCode)}>Save</button></div>
         </header>
+        {#if guest && !item && !picCode}<p class="inbox-note" role="alert">PIC ID belum tersedia untuk akun tamu ini. Hubungi admin proyek.</p>{/if}
         {#if error}<p role="alert" class="inbox-note">{error}</p>{/if}
         {#if stale}<p class="inbox-note"><button type="button" onclick={refreshAfterConflict}>Muat ulang data</button></p>{/if}
         <fieldset class="inbox-fields inventory-form" disabled={busy || stale} aria-label="Data inventaris">
-          <label>PIC ID *<input required bind:value={draft.picId} /></label>
+          <label>PIC ID *<input required readonly={guest} bind:value={draft.picId} /></label>
           {#if item}
             <label>Nama PIC<input value="Tidak tersedia" readonly /></label>
           {/if}

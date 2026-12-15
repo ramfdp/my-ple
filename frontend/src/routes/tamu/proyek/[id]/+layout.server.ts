@@ -3,10 +3,9 @@ import { error, redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import type { FinanceProject } from '$lib/finance-projects';
 
-export const load: LayoutServerLoad = async ({ params, cookies, url, setHeaders }) => {
+export const load: LayoutServerLoad = async ({ params, cookies, setHeaders }) => {
   setHeaders({ 'cache-control': 'private, no-store' });
   const home = `/tamu/proyek/${params.id}`;
-  if (url.pathname.replace(/\/$/, '') === home + '/masuk') return { project: null };
   if (!/^[1-9]\d*$/.test(params.id)) error(404, 'Proyek tidak ditemukan.');
   const name = `myhis_guest_${params.id}`;
   const token = cookies.get(name);

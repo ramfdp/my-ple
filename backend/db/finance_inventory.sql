@@ -11,4 +11,6 @@ CREATE TABLE IF NOT EXISTS finance_inventory (
     photo BYTEA NOT NULL CHECK (octet_length(photo) BETWEEN 1 AND 1048576),
     photo_type TEXT NOT NULL CHECK (photo_type IN ('image/jpeg', 'image/png', 'image/webp'))
 );
+ALTER TABLE finance_inventory ADD COLUMN IF NOT EXISTS thumbnail BYTEA;
+
 CREATE INDEX IF NOT EXISTS finance_inventory_project_idx ON finance_inventory (project_id);

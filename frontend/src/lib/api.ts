@@ -76,7 +76,9 @@ async function fetchResponse(url: string, options: RequestInit) {
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-	const response = await checked(await fetchResponse(`${apiUrl}${path}`, { ...options, credentials: 'include', headers: { 'Content-Type': 'application/json', ...options.headers } }), 'Request failed.');
+	const headers = new Headers(options.headers);
+	if (typeof options.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+	const response = await checked(await fetchResponse(`${apiUrl}${path}`, { ...options, credentials: 'include', headers }), 'Request failed.');
 	return response.status === 204 ? undefined as T : response.json();
 }
 

@@ -13,7 +13,7 @@ func SendFinanceGuest(ctx context.Context, to, project, link string) error {
 		return errors.New("email disabled")
 	}
 	from := os.Getenv("SMTP_FROM")
-	body := fmt.Sprintf("Anda diundang untuk mengakses Finance App untuk proyek %s.\n\nBuka tautan ini lalu pilih Masuk ke proyek. Simpan tautan ini untuk masuk kembali. Tautan tetap berlaku sampai akses proyek Anda dicabut. Jangan teruskan tautan ini kepada orang lain.\n\n%s", project, link)
+	body := fmt.Sprintf("Anda diundang untuk mengakses Finance App untuk proyek %s.\n\nBuka tautan ini untuk langsung masuk ke dashboard Finance App. Simpan tautan ini untuk masuk kembali. Tautan tetap berlaku sampai akses proyek Anda dicabut. Jangan teruskan tautan ini kepada orang lain.\n\n%s", project, link)
 	message, err := alternativeMessage(from, to, rand.Text(), "finance-guest.local", "Akses Finance App – "+project, body)
 	if err != nil {
 		return err

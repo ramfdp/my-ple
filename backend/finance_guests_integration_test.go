@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -145,8 +146,8 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 			t.Fatalf("reuse link: %d", w.Code)
 		}
 		cookie := w.Result().Cookies()[0]
-		if !cookie.HttpOnly || cookie.MaxAge <= 86400 {
-			t.Fatal("guest cookie must persist across visits")
+		if !cookie.HttpOnly || cookie.MaxAge != 0 || !cookie.Expires.IsZero() {
+			t.Fatal("expected an HttpOnly session cookie")
 		}
 		sessions = append(sessions, cookie)
 	}
@@ -263,28 +264,68 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		return fmt.Sprintf(`{"uniqueId":"guest-%d","projectId":%d,"date":"2026-10-01","category":"TEAM","subCategory":"A","amount":"12.50","description":"guest journal"}`, id, project)
 	}
 	call(app, "POST", guest+"/journal", journalBody(idB), c, 400)
+	checkPIC := func(path string) {
+		t.Helper()
+		if got := call(app, "GET", guest+path, "", c, 200).Body.String(); !strings.Contains(got, `"picId":"007"`) {
+			t.Errorf("%s missing guest PIC: %s", path, got)
+		}
+	}
 	jid := readID(call(app, "POST", guest+"/journal", journalBody(id), c, 201), "entry")
+	checkPIC("/journal")
+	setPIC := func(pic any) {
+		t.Helper()
+		if _, err := conn.Exec("UPDATE finance_project_guests SET pic_code=$1 WHERE project_id=$2", pic, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPIC("008")
 	jpath := fmt.Sprintf("/journal/%d", jid)
 	mutate(journalTestRequest("PATCH", guestB+jpath, journalBody(idB), "", inventoryOrigin, `"1"`), cookieB, 404)
 	mutate(journalTestRequest("DELETE", guestB+jpath, "", "", inventoryOrigin, `"1"`), cookieB, 404)
 	mutate(journalTestRequest("PATCH", guest+jpath, journalBody(idB), "", inventoryOrigin, `"1"`), c, 400)
 	mutate(journalTestRequest("PATCH", guest+jpath, journalBody(id), "", inventoryOrigin, `"1"`), c, 200)
+	checkPIC("/journal")
 	mutate(journalTestRequest("DELETE", guest+jpath, "", "", inventoryOrigin, `"2"`), c, 204)
 
+	setPIC("007")
 	inventory := inventoryTestFields()
-	photo := inventoryTestPNG(t, 1, 1)
+	photo := inventoryTestPNG(t, 640, 480)
 	inventory["projectId"] = fmt.Sprint(idB)
 	mutate(inventoryTestRequest(t, "POST", guest+"/inventory", inventory, photo, "", inventoryOrigin, ""), c, 400)
 	inventory["projectId"] = fmt.Sprint(id)
+	inventory["picId"] = "999"
 	iid := readID(mutate(inventoryTestRequest(t, "POST", guest+"/inventory", inventory, photo, "", inventoryOrigin, ""), c, 201), "item")
+	checkPIC("/inventory")
+	setPIC("008")
 	ipath := fmt.Sprintf("/inventory/%d", iid)
 	delete(inventory, "projectId")
 	call(app, "GET", guestB+ipath+"/photo", "", cookieB, 404)
 	call(app, "GET", guest+ipath+"/photo", "", c, 200)
+	call(app, "GET", guestB+ipath+"/photo?thumbnail=1", "", cookieB, 404)
+	thumb := call(app, "GET", guest+ipath+"/photo?thumbnail=1", "", c, 200)
+	if cfg, err := png.DecodeConfig(thumb.Body); err != nil || cfg.Width != 104 || cfg.Height != 78 {
+		t.Fatalf("unexpected thumbnail: %+v, %v", cfg, err)
+	}
+	if _, err := conn.Exec("UPDATE finance_inventory SET thumbnail=NULL WHERE id=$1", iid); err != nil {
+		t.Fatal(err)
+	}
+	call(app, "GET", guest+ipath+"/photo?thumbnail=1", "", c, 200)
+	var size int
+	if err := conn.QueryRow("SELECT octet_length(thumbnail) FROM finance_inventory WHERE id=$1", iid).Scan(&size); err != nil || size == 0 {
+		t.Fatalf("missing cached thumbnail: %v", err)
+	}
 	mutate(inventoryTestRequest(t, "PATCH", guestB+ipath, inventory, nil, "", inventoryOrigin, `"1"`), cookieB, 404)
 	mutate(inventoryTestRequest(t, "DELETE", guestB+ipath, nil, nil, "", inventoryOrigin, `"1"`), cookieB, 404)
 	mutate(inventoryTestRequest(t, "PATCH", guest+ipath, inventory, nil, "", inventoryOrigin, `"1"`), c, 200)
+	checkPIC("/inventory")
 	mutate(inventoryTestRequest(t, "DELETE", guest+ipath, nil, nil, "", inventoryOrigin, `"2"`), c, 204)
+	setPIC(nil)
+	for _, path := range []string{"/journal", "/inventory"} {
+		if got := call(app, "POST", guest+path, "", c, 400).Body.String(); !strings.Contains(got, "Kode PIC tamu") {
+			t.Errorf("%s expected missing PIC error: %s", path, got)
+		}
+	}
+	setPIC("007")
 
 	request := [][2]string{{"picId", "Guest"}, {"sequence", "1"}, {"date", "2026-10-01"}, {"item", "ATK"}, {"amount", "12"}}
 	attachment := []byte("%PDF-1.7\n%%EOF")

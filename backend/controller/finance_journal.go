@@ -64,10 +64,10 @@ func FinanceJournal(database *db.Database, w http.ResponseWriter, r *http.Reques
 		fail(http.StatusForbidden, "Akses ditolak.")
 		return
 	}
-	serveJournal(database, w, r, "/finance/journal", 0)
+	serveJournal(database, w, r, "/finance/journal", 0, "")
 }
 
-func serveJournal(database *db.Database, w http.ResponseWriter, r *http.Request, path string, scope int64) {
+func serveJournal(database *db.Database, w http.ResponseWriter, r *http.Request, path string, scope int64, guestPIC string) {
 	fail := func(status int, message string) { WriteJSON(w, status, map[string]string{"error": message}) }
 	var id, revision int64
 	if r.URL.Path == path {
@@ -135,7 +135,7 @@ func serveJournal(database *db.Database, w http.ResponseWriter, r *http.Request,
 		var entry db.JournalEntry
 		status := http.StatusCreated
 		if r.Method == http.MethodPost {
-			entry, err = database.CreateFinanceJournalEntry(ctx, fields)
+			entry, err = database.CreateFinanceJournalEntry(ctx, fields, guestPIC)
 		} else {
 			status = http.StatusOK
 			entry, err = database.UpdateFinanceJournalEntry(ctx, id, revision, scope, fields)

@@ -5,9 +5,10 @@
   let token = $state(''), email = $state(''), status = $state(''), error = $state(''), busy = $state(false);
   afterNavigate(() => {
     token = location.hash.slice(1);
+    if (token) void submit();
   });
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
+  async function submit(event?: SubmitEvent) {
+    event?.preventDefault();
     if (busy) return;
     busy = true; error = ''; status = '';
     const id = encodeURIComponent(page.params.id ?? '');
@@ -31,10 +32,14 @@
 <svelte:head><title>Akses tamu | Dashboard Proyek</title><meta name="referrer" content="no-referrer" /></svelte:head>
 <main class="dashboard-page">
   <h1>Akses tamu proyek</h1>
-  <form onsubmit={submit}>
-    {#if !token}<label>Email undangan <input required type="email" maxlength="254" autocomplete="email" bind:value={email} /></label>{/if}
-    <button disabled={busy} type="submit">{token ? 'Masuk ke proyek' : 'Kirim tautan masuk'}</button>
-  </form>
+  {#if token && busy}
+    <p role="status">Sedang masuk…</p>
+  {:else}
+    <form onsubmit={submit}>
+      {#if !token}<label>Email undangan <input required type="email" maxlength="254" autocomplete="email" bind:value={email} /></label>{/if}
+      <button disabled={busy} type="submit">{token ? 'Coba lagi' : 'Kirim tautan masuk'}</button>
+    </form>
+  {/if}
   {#if status}<p role="status">{status}</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
 </main>

@@ -179,7 +179,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			return
 		}
 		// Browsers may cap cookie retention. The emailed link can restore access.
-		cookie(w, p, session, 2147483647)
+		cookie(w, p, session, 0)
 		guestsChanged(r.Context(), p)
 		w.WriteHeader(204)
 	})
@@ -199,7 +199,8 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			fail(w, 401, "Sesi tamu diperlukan.")
 			return
 		}
-		project, guestName, pic, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value))
+		isHome := r.Pattern == "GET "+guest
+		project, guestName, pic, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value), isHome)
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "Sesi tamu tidak berlaku.")
 			return
@@ -208,17 +209,22 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			fail(w, 503, "Layanan autentikasi tidak tersedia.")
 			return
 		}
-		if r.Pattern == "GET "+guest {
+		if isHome {
 			WriteJSON(w, 200, map[string]any{"project": project, "guest_name": guestName, "pic_code": pic})
 			return
 		}
 		base := "/guest/projects/" + r.PathValue("project")
-		switch r.PathValue("feature") {
+		feature := r.PathValue("feature")
+		if r.Method == http.MethodPost && (feature == "inventory" || feature == "journal") && pic == "" {
+			fail(w, 400, missingGuestPIC)
+			return
+		}
+		switch feature {
 		case "inventory":
-			serveInventory(database, w, r, base+"/inventory", p)
+			serveInventory(database, w, r, base+"/inventory", p, pic)
 			return
 		case "journal":
-			serveJournal(database, w, r, base+"/journal", p)
+			serveJournal(database, w, r, base+"/journal", p, pic)
 			return
 		case "cash-expenses":
 			if r.URL.Path != base+"/cash-expenses" {

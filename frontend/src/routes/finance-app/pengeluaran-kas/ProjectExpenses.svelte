@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GuestBack from '../GuestBack.svelte';
   import { onMount, tick } from 'svelte';
   import { api, APIError, download, upload } from '$lib/api';
   import { monthFor } from '$lib/cash-requests';
@@ -163,7 +164,7 @@
   <div class="inbox-surface" class:with-detail={Boolean(detail)}>
     <section class="inbox-list" aria-labelledby="expense-title">
       <header class="inbox-toolbar">
-        <div class="inbox-actions"><a href={guest ? `/tamu/proyek/${activeProject.id}` : "/finance-app/pengeluaran-kas"}>{guest ? 'Finance App' : 'Pengeluaran KAS'}</a><span aria-hidden="true">›</span><h1 id="expense-title">{activeProject.name}</h1></div>
+        <div class="inbox-actions">{#if guest}<GuestBack projectId={activeProject.id} />{:else}<a href="/finance-app/pengeluaran-kas">Pengeluaran KAS</a>{/if}<span aria-hidden="true">›</span><h1 id="expense-title">{activeProject.name}</h1></div>
         <div class="inbox-actions">
           <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openForm()}><span aria-hidden="true">＋</span> Add</button>
           <button type="button" class="inbox-icon" class:active={filterCount > 0} aria-label="Filter" aria-haspopup="dialog" title="Filter" disabled={busy} onclick={openFilter}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount}<small>{filterCount}</small>{/if}</button>

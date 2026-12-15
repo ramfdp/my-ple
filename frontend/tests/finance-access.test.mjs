@@ -76,14 +76,16 @@ test('cookie tamu hanya membuka tampilan proyek tanpa navigasi internal', async 
   assert.match(html, /Tamu: 44312_504\/merapi_1</);
   assert.match(html, /Keluar dari proyek/);
   assert.match(html, /Finance App · JAKG/);
-  const project = await fetch(base + '/tamu/proyek/12/dashboard-project', options);
-  assert.match(await project.text(), /← Finance App/);
   const form = await fetch(base + '/tamu/proyek/12/pengajuan-kas/baru', options);
-  assert.match(await form.text(), /← Pengajuan KAS · JAKG/);
+  const formHtml = await form.text();
+  assert.match(formHtml, /Kembali ke Finance App/);
+  assert.match(formHtml, /JAKG/);
   for (const slug of ['dashboard-project', 'pengajuan-kas', 'pengeluaran-kas', 'inventaris-kantor', 'jurnal']) {
     const path = '/tamu/proyek/12/' + slug;
     assert.ok(html.includes('href="'+path+'"'));
-    assert.equal((await fetch(base + path, options)).status, 200);
+    const feature = await fetch(base + path, options);
+    assert.equal(feature.status, 200);
+    assert.match(await feature.text(), /Kembali ke Finance App/);
     assert.equal((await fetch(base + path.replace('/12/', '/13/'), options)).status, 303);
   }
   assert.doesNotMatch(html, /href="\/finance-app|class="feature-shell"|Akses tamu<\/summary>/);

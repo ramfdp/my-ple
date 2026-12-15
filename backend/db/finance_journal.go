@@ -47,15 +47,16 @@ type JournalEntry struct {
 	ID          int64  `json:"id"`
 	Revision    int64  `json:"revision"`
 	ProjectName string `json:"projectName"`
+	PICID       string `json:"picId"`
 	JournalFields
 }
 
-const journalColumns = `j.id, j.revision, p.name, j.unique_id, to_char(j.entry_date, 'YYYY-MM-DD'), j.project_id, j.category, j.sub_category, j.amount::text, j.description`
+const journalColumns = `j.id, j.revision, p.name, j.unique_id, to_char(j.entry_date, 'YYYY-MM-DD'), j.project_id, j.category, j.sub_category, j.amount::text, j.description, j.pic_id`
 const journalProjectJoin = ` j JOIN finance_projects p ON p.id=j.project_id`
 
 func scanJournalEntry(row interface{ Scan(...any) error }) (JournalEntry, error) {
 	var e JournalEntry
-	err := row.Scan(&e.ID, &e.Revision, &e.ProjectName, &e.UniqueID, &e.Date, &e.ProjectID, &e.Category, &e.SubCategory, &e.Amount, &e.Description)
+	err := row.Scan(&e.ID, &e.Revision, &e.ProjectName, &e.UniqueID, &e.Date, &e.ProjectID, &e.Category, &e.SubCategory, &e.Amount, &e.Description, &e.PICID)
 	return e, err
 }
 
@@ -76,13 +77,13 @@ func (db *Database) ListFinanceJournal(ctx context.Context, projectID int64) ([]
 	return entries, rows.Err()
 }
 
-func (db *Database) CreateFinanceJournalEntry(ctx context.Context, f JournalFields) (JournalEntry, error) {
+func (db *Database) CreateFinanceJournalEntry(ctx context.Context, f JournalFields, picID string) (JournalEntry, error) {
 	entry, err := scanJournalEntry(db.Conn.QueryRowContext(ctx, `WITH saved AS (
-        INSERT INTO finance_journal (unique_id, entry_date, project_id, category, sub_category, amount, description)
-        SELECT $1, $2::date, p.id, $4, $5, $6::numeric, $7 FROM finance_projects p WHERE p.id=$3
+        INSERT INTO finance_journal (unique_id, entry_date, project_id, category, sub_category, amount, description, pic_id)
+        SELECT $1, $2::date, p.id, $4, $5, $6::numeric, $7, $8 FROM finance_projects p WHERE p.id=$3
         RETURNING *
     ) SELECT `+journalColumns+` FROM saved`+journalProjectJoin,
-		f.UniqueID, f.Date, f.ProjectID, f.Category, f.SubCategory, f.Amount, f.Description))
+		f.UniqueID, f.Date, f.ProjectID, f.Category, f.SubCategory, f.Amount, f.Description, picID))
 	return entry, journalWriteError(err)
 }
 
