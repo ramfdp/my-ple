@@ -1,12 +1,11 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
   import { onMount, tick } from 'svelte';
   import { api } from '$lib/api';
 
   import { filterProjects, projectLabel, projectPayload, validProjectCode, imageError, readImage, type FinanceProject, type ImageFilter } from '$lib/finance-projects';
   import './projects.css';
 
-  let { title, projectBase, manageProjects = false, children }: { title: string; projectBase: string; manageProjects?: boolean; children?: Snippet } = $props();
+  let { title, projectBase, manageProjects = false }: { title: string; projectBase: string; manageProjects?: boolean } = $props();
 
   let projects = $state<FinanceProject[]>([]), loading = $state(true), failed = $state(false);
   let search = $state(''), filter = $state<ImageFilter>('all');
@@ -83,7 +82,6 @@
 <svelte:head><title>{title} | Finance App</title></svelte:head>
 <svelte:window onclick={dismissMenu} onkeydown={menuKey} />
 <main class="dashboard-page project-page" data-sveltekit-preload-data="off">
-  <a href="/finance-app">← Finance App</a>
   <header><h1>{title}</h1></header>
   <div class="project-tools">
     <label>Nama proyek<input type="search" placeholder="Cari proyek…" bind:value={search} /></label>
@@ -116,7 +114,6 @@
       </li>
     {/each}
   </ul>{/if}
-  {@render children?.()}
   <button class="project-add" aria-label="Tambah proyek" bind:this={addButton} disabled={loading || failed} onclick={() => open()}>+</button>
   <dialog bind:this={dialog} aria-labelledby="project-dialog-title" onclose={() => focusActions(selected?.id)} oncancel={(e) => { if (saving) e.preventDefault(); }}>
     <form onsubmit={save}>

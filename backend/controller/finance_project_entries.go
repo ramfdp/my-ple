@@ -153,7 +153,7 @@ func serveCashExpenses(database *db.Database, w http.ResponseWriter, r *http.Req
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Metode tidak diizinkan."})
 		return
 	}
-	projectID, valid := scopedProjectFilter(r, false, scope)
+	projectID, valid := scopedProjectFilter(r, scope)
 	if !valid {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Nama Project tidak valid."})
 		return

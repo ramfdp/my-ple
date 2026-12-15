@@ -42,7 +42,7 @@ const api = createServer(async (req, res) => {
     return project ? send(200, { project }) : send(404, {});
   }
   if (pathname === '/finance/cash-requests') {
-    assert.ok(['0', '2'].includes(searchParams.get('projectId')));
+    assert.equal(searchParams.get('projectId'), '2');
     return send(200, { requests: [] });
   }
   if (pathname === '/finance/cash-expenses') {
@@ -230,9 +230,12 @@ try {
   await page.getByRole('heading', { name: 'Proyek Beta', exact: true }).waitFor();
   await page.getByText('No items').waitFor();
   await page.goto(`${origin}/finance-app/pengajuan-kas`);
-  await page.getByRole('link', { name: 'Tanpa proyek' }).click();
-  await page.getByText('No items').waitFor();
-  await page.getByRole('link', { name: 'Pengajuan KAS', exact: true }).click();
+  await page.getByRole('link', { name: 'Proyek Alfa' }).waitFor();
+  assert.equal(await page.getByText('Tanpa proyek').count(), 0);
+  assert.equal(await page.locator('.feature-content a[href="/finance-app"]').count(), 1);
+  await page.locator('.page-back a').click();
+  await page.waitForURL(origin + '/finance-app');
+  await page.goto(origin + '/finance-app/pengajuan-kas');
   await page.getByRole('link', { name: 'Proyek Alfa' }).click();
   await page.getByRole('heading', { name: 'Proyek Alfa', exact: true }).waitFor();
   await page.getByText('No items').waitFor();
@@ -253,7 +256,7 @@ try {
   await chart.getByText('SUM Jumlah', { exact: true }).waitFor();
   role = 'HR';
   await page.getByRole('link', { name: 'Jurnal', exact: true }).click();
-  await page.getByText('Finance App hanya untuk admin dan tim keuangan.').waitFor();
+  await page.getByText('Anda tidak memiliki akses ke halaman ini.').waitFor();
   assert.equal(await chart.count(), 0);
   assert.equal((await context.request.get(`${origin}${route}`)).status(), 403);
   assert.deepEqual(unexpected, []);

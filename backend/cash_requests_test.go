@@ -122,7 +122,7 @@ func TestPostgresCash(t *testing.T) {
 	if !row.HasAttachment || out.Requests[1].HasAttachment || row.Month != "January" || row.Amount != "100.50" || row.PicId != "unverified-PIC" || row.Sequence != 2 || row.Date != "2026-01-15" || row.Item != "ATK" || row.Description != "Notes" {
 		t.Fatal(row)
 	}
-	if result := get("Finance", financeCash+"?projectId=0"); !strings.Contains(result.Body.String(), `"unverified-PIC"`) || result.Code != 200 {
+	if result := get("Finance", financeCash+"?projectId=0"); result.Code != http.StatusBadRequest {
 		t.Fatalf("legacy project filter: %d %s", result.Code, result.Body.String())
 	}
 	path := fmt.Sprintf("%s/%d/attachment", financeCash, row.ID)

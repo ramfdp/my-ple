@@ -212,7 +212,7 @@ func serveInventory(database *db.Database, w http.ResponseWriter, r *http.Reques
 	case http.MethodGet:
 		if id == 0 {
 			var items []db.InventoryItem
-			projectID, valid := scopedProjectFilter(r, false, scope)
+			projectID, valid := scopedProjectFilter(r, scope)
 			if !valid {
 				fail(http.StatusBadRequest, "Nama Project tidak valid.")
 				return

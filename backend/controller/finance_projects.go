@@ -102,7 +102,7 @@ func readFinanceProject(w http.ResponseWriter, r *http.Request) (name string, im
 	return name, image, code, ""
 }
 
-func financeProjectFilter(r *http.Request, allowUnassigned bool) (int64, bool) {
+func financeProjectFilter(r *http.Request) (int64, bool) {
 	query := r.URL.Query()
 	ids, present := query["projectId"]
 	if !present {
@@ -110,9 +110,6 @@ func financeProjectFilter(r *http.Request, allowUnassigned bool) (int64, bool) {
 	}
 	if len(ids) != 1 {
 		return 0, false
-	}
-	if allowUnassigned && ids[0] == "0" {
-		return 0, true
 	}
 	id, err := strconv.ParseUint(ids[0], 10, 31)
 	return int64(id), err == nil && id > 0

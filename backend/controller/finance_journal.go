@@ -109,7 +109,7 @@ func serveJournal(database *db.Database, w http.ResponseWriter, r *http.Request,
 	switch r.Method {
 	case http.MethodGet:
 		var entries []db.JournalEntry
-		projectID, valid := scopedProjectFilter(r, false, scope)
+		projectID, valid := scopedProjectFilter(r, scope)
 		if !valid {
 			fail(http.StatusBadRequest, "Nama Project tidak valid.")
 			return

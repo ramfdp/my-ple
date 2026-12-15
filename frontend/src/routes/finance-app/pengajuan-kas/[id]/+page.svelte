@@ -5,13 +5,9 @@
 </script>
 
 {#key page.params.id}
-  {#if page.params.id === 'tanpa-proyek'}
-    <ProjectRequests />
-  {:else}
-    <ProjectDetail id={page.params.id ?? ''} back="/finance-app/pengajuan-kas" title="Pengajuan KAS">
-      {#snippet children(project)}
-        <ProjectRequests activeProject={project} />
-      {/snippet}
-    </ProjectDetail>
-  {/if}
+  <ProjectDetail id={page.params.id ?? ''} back="/finance-app/pengajuan-kas" title="Pengajuan KAS">
+    {#snippet children(project)}
+      <ProjectRequests activeProject={project} />
+    {/snippet}
+  </ProjectDetail>
 {/key}

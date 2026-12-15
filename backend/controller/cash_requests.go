@@ -235,7 +235,7 @@ func serveCashRequests(database *db.Database, w http.ResponseWriter, r *http.Req
 	}
 	path := base
 	if r.URL.Path == path {
-		projectID, valid := scopedProjectFilter(r, true, scope)
+		projectID, valid := scopedProjectFilter(r, scope)
 		if !valid {
 			cashError(w, http.StatusBadRequest)
 			return

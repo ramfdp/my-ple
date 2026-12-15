@@ -96,7 +96,7 @@ test('cookie tamu hanya membuka tampilan proyek tanpa navigasi internal', async 
   }
 });
 
-for (const slug of ['dashboard-project', 'dashboard-project/1', 'pengajuan-kas', 'pengajuan-kas/1', 'pengajuan-kas/tanpa-proyek', 'pengeluaran-kas', 'pengeluaran-kas/1', 'inventaris-kantor', 'inventaris-kantor/1', 'jurnal', 'jurnal/1']) {
+for (const slug of ['dashboard-project', 'dashboard-project/1', 'pengajuan-kas', 'pengajuan-kas/1', 'pengeluaran-kas', 'pengeluaran-kas/1', 'inventaris-kantor', 'inventaris-kantor/1', 'jurnal', 'jurnal/1']) {
   test(`${slug}: akses Finance dan Admin`, async () => {
     assert.equal((await get(`/finance-app/${slug}`, 'finance')).status, 200);
     assert.equal((await get(`/finance-app/${slug}`, 'admin')).status, 200);
@@ -105,6 +105,9 @@ for (const slug of ['dashboard-project', 'dashboard-project/1', 'pengajuan-kas',
     assert.equal((await get(`/finance-app/${slug}`, 'hr')).status, 403);
   });
 }
+test('halaman tanpa proyek sudah dihapus', async () => {
+  assert.equal((await get('/finance-app/pengajuan-kas/tanpa-proyek', 'finance')).status, 404);
+});
 test('slug di luar katalog adalah 404 untuk Finance', async () => {
   assert.equal((await get('/finance-app/bukan-menu', 'finance')).status, 404);
 });

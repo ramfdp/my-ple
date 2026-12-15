@@ -8,9 +8,9 @@
  import { reviewLabels } from '$lib/cash-requests';
  import './inbox.css';
 
- let { activeProject, guest = false }: { activeProject?: FinanceProject; guest?: boolean } = $props();
+ let { activeProject, guest = false }: { activeProject: FinanceProject; guest?: boolean } = $props();
  const lifetime = new AbortController();
- let endpoint = $derived(guest ? `/guest/projects/${activeProject?.id}/cash-requests` : '/finance/cash-requests');
+ let endpoint = $derived(guest ? `/guest/projects/${activeProject.id}/cash-requests` : '/finance/cash-requests');
  const filterFields = [['picId','PIC ID','text'],['date','Tanggal','date'],['sequence','Pengajuan Ke-','numeric'],['month','Bulan','select'],['item','Item Kebutuhan','select'],['description','Keterangan','text'],['amount','Nominal','decimal'],['attachment','Lampiran','select']] as const;
  let rows = $state<CashRequest[]>([]), search = $state(''), loading = $state(true), error = $state(''), message = $state(''), manual = $state('');
  let filters = $state<InboxFilter>({}), draft = $state<InboxFilter>({});
@@ -22,13 +22,13 @@
  let detail = $derived(filtered[index]);
  let filterCount = $derived(Object.values(filters).filter(value => value?.trim()).length);
 
- let formPath = $derived(guest ? `/tamu/proyek/${activeProject?.id}/pengajuan-kas/baru` : activeProject ? `${PUBLIC_CASH_FORM}?projectId=${activeProject.id}` : PUBLIC_CASH_FORM);
+ let formPath = $derived(guest ? `/tamu/proyek/${activeProject.id}/pengajuan-kas/baru` : `${PUBLIC_CASH_FORM}?projectId=${activeProject.id}`);
 
  async function load() {
    const { signal } = lifetime;
    error = ''; loading = true;
    try {
-     const result = await api<{requests:CashRequest[]}>(`${endpoint}?projectId=${activeProject?.id ?? 0}`, {cache:'no-store', signal});
+     const result = await api<{requests:CashRequest[]}>(`${endpoint}?projectId=${activeProject.id}`, {cache:'no-store', signal});
      if (!signal?.aborted) rows = result.requests;
    } catch {
      if (!signal?.aborted) { rows = []; error = 'Pengajuan tidak dapat dimuat. Periksa akses atau coba lagi.'; }
@@ -61,7 +61,7 @@
    message = 'Pengajuan berhasil disimpan.';
  }
  function detailFields(row: CashRequest) {
-   return [['PIC ID',row.picId],['Nama PIC','—'],['Nama Project',activeProject?.name ?? '—'],['Tanggal',row.date],['Pengajuan Ke-',String(row.sequence)],['Bulan',row.month],['Item Kebutuhan',row.item],['Keterangan',row.description || '—'],['Nominal',formatInboxAmount(row.amount)]];
+   return [['PIC ID',row.picId],['Nama PIC','—'],['Nama Project',activeProject.name],['Tanggal',row.date],['Pengajuan Ke-',String(row.sequence)],['Bulan',row.month],['Item Kebutuhan',row.item],['Keterangan',row.description || '—'],['Nominal',formatInboxAmount(row.amount)]];
  }
 </script>
 
@@ -76,7 +76,7 @@
  <div class="inbox-surface" class:with-detail={Boolean(detail)}>
   <section class="inbox-list" aria-labelledby="inbox-title">
    <header class="inbox-toolbar">
-    <div class="inbox-actions">{#if guest && activeProject}<GuestBack projectId={activeProject.id} />{:else}<a href="/finance-app/pengajuan-kas">Pengajuan KAS</a>{/if}<span aria-hidden="true">›</span><h1 id="inbox-title">{activeProject?.name ?? 'Tanpa proyek'}</h1></div>
+    <div class="inbox-actions">{#if guest}<GuestBack projectId={activeProject.id} />{:else}<a href="/finance-app/pengajuan-kas">Pengajuan KAS</a>{/if}<span aria-hidden="true">›</span><h1 id="inbox-title">{activeProject.name}</h1></div>
     <div class="inbox-actions">
      <a class="inbox-primary" href={formPath} target={guest ? '_self' : '_blank'} rel="noopener"><span aria-hidden="true">＋</span> Add</a>
      <button type="button" class="inbox-icon" class:active={filterCount > 0} aria-label="Filter" aria-haspopup="dialog" title="Filter" onclick={openFilter}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount}<small>{filterCount}</small>{/if}</button>
@@ -94,7 +94,7 @@
       {#each filtered as row (row.id)}
        <tr class:is-open={opened === row.id || selected.includes(row.id)}>
         {#if selecting}<td class="inbox-control"><input type="checkbox" checked={selected.includes(row.id)} aria-label={`Pilih pengajuan ${row.id}`} onchange={() => pick(row.id)} /></td>{/if}
-        <td>{activeProject?.name ?? '—'}{#if !selecting}<button type="button" class="inbox-hit" id={`cash-row-${row.id}`} aria-label={`Lihat detail pengajuan ${row.id}`} aria-expanded={opened === row.id} onclick={() => show(row.id)}></button>{/if}</td>
+        <td>{activeProject.name}{#if !selecting}<button type="button" class="inbox-hit" id={`cash-row-${row.id}`} aria-label={`Lihat detail pengajuan ${row.id}`} aria-expanded={opened === row.id} onclick={() => show(row.id)}></button>{/if}</td>
         <td>{row.month}</td><td>{row.sequence}</td><td>{row.item}</td><td>{formatInboxAmount(row.amount)}</td><td>{row.description || '—'}</td>
         {#if !guest}<td>{reviewLabels[row.status ?? 'pending']}</td><td>{row.decision_note || '—'}</td>{/if}
         <td class="inbox-control">{#if row.hasAttachment}<button type="button" class="inbox-icon" title="Open File (Lampiran)" aria-label={`Open File (Lampiran) ${row.id}`} onclick={() => attachment(row.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13.5 14 7.5a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8"/></svg></button>{/if}</td>
@@ -122,7 +122,7 @@
      <p>PIC ID diisi sendiri oleh pengaju dan belum diverifikasi.</p>
      {#if !guest}
       {#if (detail.status ?? 'pending') === 'pending'}
-       {#key detail}<CashReview row={{...detail,projectId:detail.projectId ?? activeProject?.id}} {saved} refresh={async () => { message = 'Pengajuan telah berubah. Daftar dimuat ulang.'; await load(); }} />{/key}
+       {#key detail}<CashReview row={{...detail,projectId:detail.projectId ?? activeProject.id}} {saved} refresh={async () => { message = 'Pengajuan telah berubah. Daftar dimuat ulang.'; await load(); }} />{/key}
       {:else}<p>{reviewLabels[detail.status!]} · {detail.decision_note || '—'}</p>{/if}
      {/if}
     </div>

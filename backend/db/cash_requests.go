@@ -42,7 +42,7 @@ func (db *Database) CreateCashRequest(ctx context.Context, c CashRequest, data [
 }
 func (db *Database) ListCashRequests(ctx context.Context, projectID *int64) ([]CashRequest, error) {
 	rows, err := db.Conn.QueryContext(ctx, `SELECT id,pic_id,requested_date,sequence,item,description,amount::text,attachment IS NOT NULL,project_id,status,decision_note,revision
-		FROM cash_requests WHERE ($1::integer IS NULL OR project_id IS NOT DISTINCT FROM NULLIF($1,0))
+		FROM cash_requests WHERE ($1::integer IS NULL OR project_id = $1)
 		ORDER BY id DESC`, projectID)
 	if err != nil {
 		return nil, err

@@ -15,6 +15,7 @@
 	let showSidebar = $derived(page.url.pathname !== '/');
 	let initializing = $state(true);
 	let pathname = $derived(page.url.pathname.replace(/\/$/, '') || '/');
+	let financeSubpage = $derived(pathname.startsWith('/finance-app/'));
 	let content = $state<HTMLDivElement>();
 	// These routes already render their own dashboard link, including workspace details.
 	let hasPageBack = $derived(
@@ -66,7 +67,7 @@
 		<Sidebar bind:mobileOpen={mobileNavigationOpen} />
 		<div class="feature-content" bind:this={content} inert={mobileNavigationOpen}>
 			{#if pathname !== '/dashboard' && !hasPageBack}
-				<nav class="page-back"><a class="back-link" href="/dashboard" onclick={goBack}>← {$translate('Kembali')}</a></nav>
+				<nav class="page-back"><a class="back-link" href={financeSubpage ? '/finance-app' : '/dashboard'} onclick={financeSubpage ? undefined : goBack}>← {$translate('Kembali')}</a></nav>
 			{/if}
 			{@render children()}
 		</div>

@@ -257,8 +257,8 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 	return mux
 }
 
-func scopedProjectFilter(r *http.Request, unassigned bool, scope int64) (int64, bool) {
-	id, ok := financeProjectFilter(r, unassigned)
+func scopedProjectFilter(r *http.Request, scope int64) (int64, bool) {
+	id, ok := financeProjectFilter(r)
 	if scope == 0 {
 		return id, ok
 	}
