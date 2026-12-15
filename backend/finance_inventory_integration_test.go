@@ -298,7 +298,7 @@ func TestPostgresFinanceInventoryUpload(t *testing.T) {
 		{"false image", []byte("not an image"), 400},
 		{"truncated PNG", pngBytes[:len(pngBytes)-12], 400}, // no IEND; DecodeConfig still works
 		{"oversize dimensions", inventoryTestPNG(t, 2049, 1), 400},
-		{"one byte over file limit", append(inventoryPNGSized(pngBytes, 1<<20), 0), 413},
+		{"one byte over file limit", append(inventoryPNGSized(pngBytes, 2<<20), 0), 413},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inventoryTestCall(t, h, inventoryTestRequest(t, "POST", inventoryPath, fields(), tc.photo, token, inventoryOrigin, ""), tc.status)
@@ -318,7 +318,7 @@ func TestPostgresFinanceInventoryUpload(t *testing.T) {
 	}{
 		{"image/jpeg", jpg.Bytes()},
 		{"image/webp", webp},
-		{"image/png", inventoryPNGSized(pngBytes, 1<<20)},
+		{"image/png", inventoryPNGSized(pngBytes, 2<<20)},
 	} {
 		t.Run(tc.typ, func(t *testing.T) {
 			created := inventoryTestCall(t, h, inventoryTestRequest(t, "POST", inventoryPath, fields(), tc.photo, token, inventoryOrigin, ""), 201)

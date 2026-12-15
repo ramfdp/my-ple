@@ -325,7 +325,9 @@ func TestPostgresFinanceEntries(t *testing.T) {
 		}
 	}
 	getProof(proof)
-	replacement := []byte("%PDF-1.6\n%%EOF\n")
+	replacement := make([]byte, 2<<20)
+	copy(replacement, "%PDF-1.6\n")
+	copy(replacement[len(replacement)-6:], "%%EOF\n")
 	call("PATCH", outPath, edit, replacement, 200)
 	getProof(replacement)
 	reqUpdated := decode(call("PATCH", reqPath, fields("request", "rekap", "2.5", "PIC", "ATK", ""), proof, 200))

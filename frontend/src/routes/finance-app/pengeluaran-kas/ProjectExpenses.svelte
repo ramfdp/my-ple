@@ -295,6 +295,7 @@
                 {:else if key === 'amount'}<div class="expense-amount"><span aria-hidden="true">Rp</span><input id="expense-form-amount" type="text" inputmode="decimal" {required} bind:value={draft.amount} /></div>
                 {:else if key === 'attachment'}
                   <input id="expense-form-attachment" type="file" accept={attachmentAccept} aria-required="true" onchange={chooseProof} />
+                  <small>PDF, PNG, atau JPEG · maks. 2 MiB.</small>
                   {#if file}<div class="inbox-actions expense-proof"><span>{file.name}</span><button type="button" onclick={() => file = undefined}>Clear File</button></div>{/if}
                   {#if entry?.hasAttachment && !clearProof}
                     <div class="inbox-actions expense-proof">

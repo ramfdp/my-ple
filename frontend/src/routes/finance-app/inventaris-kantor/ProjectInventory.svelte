@@ -144,7 +144,7 @@
     stale = editing && cause instanceof APIError && [404, 409, 412].includes(cause.status);
     error = stale ? 'Barang sudah berubah atau dihapus. Muat ulang data sebelum melanjutkan.'
       : cause instanceof APIError && cause.status === 404 ? 'Proyek tidak ditemukan. Kembali ke daftar proyek Inventaris Kantor.'
-      : cause instanceof APIError && cause.status === 413 ? 'Foto tidak boleh melebihi 1 MiB.'
+      : cause instanceof APIError && cause.status === 413 ? 'Foto tidak boleh melebihi 2 MiB.'
       : cause instanceof APIError && cause.status === 400 ? 'Periksa isian dan pastikan foto JPEG, PNG, atau WebP dapat dibuka dan tidak melebihi 2048 × 2048 piksel.'
       : cause instanceof APIError ? cause.message : 'Perubahan tidak dapat disimpan.';
   }
@@ -312,7 +312,7 @@
           <label>Foto{item ? '' : ' *'}<input type="file" aria-required={!item} accept={inventoryPhotoAccept} onchange={choosePhoto} /></label>
           <div class="inventory-photo-controls">
             <input type="file" hidden capture="environment" accept={inventoryPhotoAccept} bind:this={cameraInput} onchange={choosePhoto} />
-            <p>JPEG, PNG, atau WebP · maks. 1 MiB dan 2048 × 2048 piksel{item ? ' · foto lama dipertahankan jika tidak diganti' : ''}</p>
+            <p>JPEG, PNG, atau WebP · maks. 2 MiB dan 2048 × 2048 piksel{item ? ' · foto lama dipertahankan jika tidak diganti' : ''}</p>
             <button type="button" onclick={() => cameraInput?.click()}>Kamera</button>
             {#if file || fileError}<button type="button" onclick={() => { file = undefined; fileError = ''; error = ''; }}>Batalkan pilihan foto</button>{/if}
             {#if fileError}<p role="alert">{fileError}</p>{/if}

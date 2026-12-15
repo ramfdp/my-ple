@@ -56,14 +56,14 @@ test('Add validates required fields and accepts only positive whole quantities a
   assert.equal(inventoryError({ ...form, serialNumber: '', description: '' }, photo), '');
 });
 
-test('photo is mandatory on Add and optional on Edit; validation checks type and the exact 1 MiB ceiling', async () => {
+test('photo is mandatory on Add and optional on Edit; validation checks type and the exact 2 MiB ceiling', async () => {
   const { inventoryError } = await model();
   assert.match(inventoryError(form), /Foto wajib/);
   assert.equal(inventoryError(form, undefined, true), '');
   for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
-    assert.equal(inventoryError(form, { type, size: 1048576 }), '');
-    assert.match(inventoryError(form, { type, size: 1048577 }), /1 MiB/);
-    assert.match(inventoryError(form, { type, size: 0 }), /1 MiB/);
+    assert.equal(inventoryError(form, { type, size: 2097152 }), '');
+    assert.match(inventoryError(form, { type, size: 2097153 }), /2 MiB/);
+    assert.match(inventoryError(form, { type, size: 0 }), /2 MiB/);
   }
   assert.match(inventoryError(form, { type: 'image/gif', size: 10 }, true), /JPEG/);
 });

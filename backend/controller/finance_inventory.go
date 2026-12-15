@@ -19,12 +19,11 @@ import (
 )
 
 const inventoryPath = "/finance/inventory"
-const maxInventoryPhoto = 1 << 20
-const maxInventoryBody = maxInventoryPhoto + (64 << 10)
+const maxInventoryBody = fileLimit + (64 << 10)
 
 func readInventoryItem(w http.ResponseWriter, r *http.Request, creating bool, guestPIC string) (item db.InventoryItem, photo []byte, typ string, status int, message string) {
 	const invalid = "Formulir inventaris tidak valid."
-	const tooLarge = "Foto inventaris maksimal 1 MiB."
+	const tooLarge = "Foto inventaris maksimal 2 MiB."
 	if r.ContentLength > maxInventoryBody {
 		return item, nil, "", 413, tooLarge
 	}
@@ -34,7 +33,7 @@ func readInventoryItem(w http.ResponseWriter, r *http.Request, creating bool, gu
 	if err != nil || media != "multipart/form-data" {
 		return item, nil, "", 400, invalid
 	}
-	limits := map[string]int{"picId": 120, "name": 200, "category": len("Peralatan Kantor"), "quantity": 10, "serialNumber": 120, "description": 2000, "photo": maxInventoryPhoto}
+	limits := map[string]int{"picId": 120, "name": 200, "category": len("Peralatan Kantor"), "quantity": 10, "serialNumber": 120, "description": 2000, "photo": fileLimit}
 	if creating {
 		limits["projectId"] = 10
 	}

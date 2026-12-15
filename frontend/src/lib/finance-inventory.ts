@@ -74,7 +74,7 @@ export const inventoryRevision = (item: InventoryItem) => ({ 'If-Match': `"${ite
 
 export function photoError(photo: Pick<File, 'size' | 'type'>) {
   if (!photoTypes.includes(photo.type)) return 'Foto harus berformat JPEG, PNG, atau WebP.';
-  return photo.size > 0 && photo.size <= 1024 * 1024 ? '' : 'File Foto tidak boleh kosong atau melebihi 1 MiB.';
+  return photo.size > 0 && photo.size <= 2 * 1024 * 1024 ? '' : 'File Foto tidak boleh kosong atau melebihi 2 MiB.';
 }
 
 export function inventoryError(draft: InventoryDraft, photo?: Pick<File, 'size' | 'type'>, editing = false) {

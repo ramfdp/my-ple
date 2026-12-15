@@ -8,9 +8,17 @@ CREATE TABLE IF NOT EXISTS finance_inventory (
     quantity INTEGER NOT NULL CHECK (quantity > 0),
     serial_number VARCHAR(120) NOT NULL DEFAULT '' CHECK (serial_number !~ '[^0-9]'),
     description VARCHAR(2000) NOT NULL DEFAULT '',
-    photo BYTEA NOT NULL CHECK (octet_length(photo) BETWEEN 1 AND 1048576),
+    photo BYTEA NOT NULL CONSTRAINT finance_inventory_photo_size CHECK (octet_length(photo) BETWEEN 1 AND 2097152),
     photo_type TEXT NOT NULL CHECK (photo_type IN ('image/jpeg', 'image/png', 'image/webp'))
 );
 ALTER TABLE finance_inventory ADD COLUMN IF NOT EXISTS thumbnail BYTEA;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'finance_inventory'::regclass AND conname = 'finance_inventory_photo_check') THEN
+        ALTER TABLE finance_inventory DROP CONSTRAINT finance_inventory_photo_check,
+            ADD CONSTRAINT finance_inventory_photo_size CHECK (octet_length(photo) BETWEEN 1 AND 2097152);
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS finance_inventory_project_idx ON finance_inventory (project_id);

@@ -90,7 +90,9 @@ func TestPostgresCash(t *testing.T) {
 		t.Fatal(e)
 	}
 	h := newHandler(database, "")
-	pdf := []byte("%PDF-1.4\n%%EOF\n")
+	pdf := make([]byte, 2<<20)
+	copy(pdf, "%PDF-1.4\n")
+	copy(pdf[len(pdf)-6:], "%%EOF\n")
 	for _, file := range [][]byte{nil, pdf} {
 		w := serveCash(h, cashForm(nil, file))
 		if w.Code != 201 || strings.TrimSpace(w.Body.String()) != `{"status":"received"}` {
