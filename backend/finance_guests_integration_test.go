@@ -1,11 +1,14 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -368,14 +371,58 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 			t.Errorf("wrong expense PIC: %s", got)
 		}
 	}
-	w := entryCall("POST", guest+"/entries", proof, "", 201)
+	const export = "/entries/export-proofs?range="
+	for _, value := range []string{"", "0", "14-1", "1-", "abc", "2147483648", "1&range=2"} {
+		call(app, "GET", guest+export+value, "", c, 400)
+	}
+	call(app, "GET", guest+export+"2-14", "", c, 404)
+	call(app, "GET", guestB+export+"1", "", c, 401)
+	call(app, "GET", guestB+export+"1", "", cookieB, 404)
+	access := map[string]*http.Cookie{guest: c, strings.TrimSuffix(admin, "/guests"): staff}
+	for base, cookie := range access {
+		single := call(app, "GET", base+export+"001", "", cookie, 200)
+		if single.Header().Get("Content-Disposition") != `attachment; filename="001-01102026.pdf"` || !bytes.Equal(single.Body.Bytes(), proof) {
+			t.Fatal("incorrect single proof", single.Header())
+		}
+	}
+	second := []byte("%PDF-1.7\nsecond\n%%EOF\n")
+	w := entryCall("POST", guest+"/entries", second, "", 201)
+	for base, cookie := range access {
+		for _, value := range []string{"1", "1-14"} {
+			result := call(app, "GET", base+export+value, "", cookie, 200)
+			names := []string{"001-01102026.pdf", "001-01102026-02.pdf"}
+			content := [][]byte{proof, second}
+			if value == "1-14" {
+				names = append(names, "nomor-kosong.txt")
+				content = append(content, []byte("2-14\n"))
+				if result.Header().Get("Content-Disposition") != `attachment; filename="Bukti-Kas-Keluar-001-014.zip"` {
+					t.Fatal(result.Header())
+				}
+			}
+			z, err := zip.NewReader(bytes.NewReader(result.Body.Bytes()), int64(result.Body.Len()))
+			if err != nil || len(z.File) != len(names) {
+				t.Fatalf("unexpected ZIP for %s: %v", value, err)
+			}
+			for i, file := range z.File {
+				body, err := file.Open()
+				if err != nil {
+					t.Fatal(err)
+				}
+				data, err := io.ReadAll(body)
+				body.Close()
+				if err != nil || file.Name != names[i] || !bytes.Equal(data, content[i]) {
+					t.Fatalf("unexpected proof %s: %v", file.Name, err)
+				}
+			}
+		}
+	}
 	var data struct{ Entry struct{ ID int64 } }
 	if err := json.Unmarshal(w.Body.Bytes(), &data); err != nil || data.Entry.ID == 0 {
 		t.Fatal(w.Body.String())
 	}
 	entry := fmt.Sprintf("/entries/%d", data.Entry.ID)
 	call(app, "GET", guest+"/entries", "", c, 200)
-	if got := call(app, "GET", guest+entry+"/attachment", "", c, 200).Body.String(); got != string(proof) {
+	if got := call(app, "GET", guest+entry+"/attachment", "", c, 200).Body.String(); got != string(second) {
 		t.Fatal("wrong attachment")
 	}
 	call(app, "GET", guestB+entry+"/attachment", "", cookieB, 404)
@@ -386,6 +433,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	call(routes, "POST", admin, invite, staff, 200)
 	call(app, "DELETE", admin, body, staff, 204)
 	call(app, "GET", guest+"/entries", "", c, 401)
+	call(app, "GET", guest+export+"1", "", c, 401)
 	for _, feature := range features {
 		call(app, "GET", guest+feature, "", c, 401)
 		call(app, "GET", guestB+feature, "", cookieB, 200)

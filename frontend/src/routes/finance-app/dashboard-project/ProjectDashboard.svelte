@@ -2,7 +2,7 @@
   import GuestBack from '../GuestBack.svelte';
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
-  import { api, APIError, download, upload } from '$lib/api';
+  import { api, apiUrl, APIError, download, upload } from '$lib/api';
   import { projectLabel, type FinanceProject } from '$lib/finance-projects';
   import {
     attachmentAccept, recapEntry, balances, cents, entryBody, entryError, entryItems, entriesPath, formFields,
@@ -31,7 +31,7 @@
   ] as const;
   type Filter = Partial<Record<typeof fields[number][0], string>>;
   type Modal = { mode: 'filter'; source: Source } | { mode: 'form'; source: Source; entry?: Entry }
-    | { mode: 'detail'; entry: Entry } | { mode: 'delete'; entry: Entry };
+    | { mode: 'detail'; entry: Entry } | { mode: 'delete'; entry: Entry } | { mode: 'proofs' };
   const contains = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
   const unknownPic = 'Tidak diketahui';
   const blank = (kind: Draft['kind'] = ''): Draft => ({ kind, picId: '', date: '', sequence: undefined, item: '', description: '', amount: '' });
@@ -136,6 +136,51 @@
       balance: balances(projected).find(row => row.entry.id === candidate.id)?.total ?? 0n
     };
   });
+
+  let proofRange = $state(''), zipRequested = $state(false);
+  const proofs = $derived.by(() => {
+    if (modal?.mode !== 'proofs') return;
+    const range = proofRange.trim();
+    if (!/^\d+(-\d+)?$/.test(range)) return;
+    const [first, last = first] = range.split('-').map(Number);
+    if (first < 1 || last < first || last > maxSequence) return;
+    const numbers = entries.filter(e => e.kind === 'out' && e.hasAttachment && e.sequence >= first && e.sequence <= last)
+      .map(e => e.sequence).sort((a, b) => a - b);
+    const missing: string[] = [];
+    let next = first;
+    for (const n of [...numbers, last + 1]) {
+      if (n > next) missing.push(n === next + 1 ? String(next) : `${next}-${n - 1}`);
+      next = n + 1;
+    }
+    return { range, count: numbers.length, missing: missing.join(', ') };
+  });
+
+  async function exportProofs(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy || zipRequested || !proofs?.count) return;
+    const signal = ledgerSignal;
+    const path = `${entriesPath(routeId, undefined, guest)}/export-proofs?range=${proofs.range}`;
+    busy = true; error = ''; notice = '';
+    try {
+      if (proofs.count > 1 || proofs.range.includes('-')) {
+        // Let the browser stream ZIPs directly to disk.
+        const link = document.createElement('a');
+        link.href = apiUrl + path;
+        link.download = '';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.click();
+        zipRequested = true;
+        return;
+      }
+      await download(path);
+      if (!signal.aborted) closeModal();
+    } catch {
+      if (!signal.aborted) error = 'Gagal mengunduh bukti. Muat ulang dashboard dan coba lagi.';
+    } finally {
+      if (!signal.aborted) busy = false;
+    }
+  }
 
   async function showModal(next: Modal) {
     error = ''; stale = false; modal = next;
@@ -289,6 +334,9 @@
                 {#if key === 'masuk' || key === 'keluar'}
                   <button type="button" aria-pressed={selecting === key} onclick={() => toggleSelect(key)}>Select Items</button>
                 {/if}
+                {#if key === 'keluar'}
+                  <button type="button" onclick={() => { proofRange = ''; zipRequested = false; void showModal({ mode: 'proofs' }); }}>↓ Export Bukti</button>
+                {/if}
               {/if}
               <button type="button" aria-expanded={expanded === key} onclick={() => expanded = expanded === key ? undefined : key}>{expanded === key ? 'Kecilkan' : 'Expand'}</button>
             </div>
@@ -364,7 +412,33 @@
 
   <dialog bind:this={dialog} aria-labelledby="ledger-modal-title" oncancel={(event) => { event.preventDefault(); cancelModal(); }}>
     {#if modal && project}
-      {#if modal.mode === 'form'}
+      {#if modal.mode === 'proofs'}
+        <div class="panel-actions">
+          <h2 id="ledger-modal-title">↓ Export Bukti</h2>
+          <button type="button" style="margin-left:auto" aria-label="Tutup" disabled={busy} onclick={cancelModal}>×</button>
+        </div>
+        <form onsubmit={exportProofs}>
+          <label><span>Export pengajuan berapa?</span>
+            <input type="text" placeholder="Contoh: 1 atau 1-14" bind:value={proofRange} disabled={busy} required
+              oninput={() => { zipRequested = false; error = ''; }} />
+          </label>
+          <small>Masukkan satu nomor atau rentang nomor pengajuan.</small>
+          <div role="status">
+            {#if proofs?.count}
+              <p>{proofs.count} bukti ditemukan.</p>
+              {#if proofs.missing}<p>Nomor tidak ditemukan: {proofs.missing}</p>{/if}
+              {#if zipRequested}<p>Permintaan ZIP dikirim. Periksa progres di daftar unduhan browser.</p>{/if}
+            {:else if proofRange}
+              <p class="ledger-error">{proofs ? 'Bukti tidak ditemukan.' : 'Masukkan nomor positif atau rentang berurutan, misalnya 1-14.'}</p>
+            {/if}
+          </div>
+          {#if error}<p class="ledger-error" role="alert">{error}</p>{/if}
+          <div class="project-actions">
+            <button type="button" disabled={busy} onclick={cancelModal}>{zipRequested ? 'Tutup' : 'Batal'}</button>
+            <button class="primary" type="submit" disabled={busy || zipRequested || !proofs?.count}>{busy ? 'Mengunduh…' : '↓ Unduh'}</button>
+          </div>
+        </form>
+      {:else if modal.mode === 'form'}
         {@const source = modal.source}
         {@const existing = modal.entry}
         <h2 id="ledger-modal-title" tabindex="-1">{formTitle(source, project.name, project.id, existing?.id)}</h2>

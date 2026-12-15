@@ -191,6 +191,10 @@ func serveFinanceProjectEntries(database *db.Database, w http.ResponseWriter, r 
 		fail(400, "ID proyek tidak valid.")
 		return
 	}
+	if path == "entries/export-proofs" {
+		exportFinanceProofs(database, w, r, int64(projectID))
+		return
+	}
 	var entryID uint64
 	var allow []string
 	if path == "entries" {

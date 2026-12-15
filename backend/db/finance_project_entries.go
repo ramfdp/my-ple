@@ -192,6 +192,13 @@ func (db *Database) DeleteFinanceProjectEntry(ctx context.Context, projectID, en
 	return sql.ErrNoRows
 }
 
+func (db *Database) FinanceProjectProofs(ctx context.Context, projectID, first, last int64) (*sql.Rows, error) {
+	return db.Conn.QueryContext(ctx, `SELECT sequence, to_char(entry_date, 'DDMMYYYY'), attachment_type, attachment
+		FROM finance_project_entries
+		WHERE project_id=$1 AND kind='out' AND sequence BETWEEN $2 AND $3 AND attachment IS NOT NULL
+		ORDER BY sequence, entry_date, id`, projectID, first, last)
+}
+
 func (db *Database) FinanceProjectEntryAttachment(ctx context.Context, projectID, entryID int64) ([]byte, string, error) {
 	var data []byte
 	var typ string
