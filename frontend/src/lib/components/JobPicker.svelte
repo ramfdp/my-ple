@@ -16,9 +16,10 @@
   resetCategory();
  }
  function resetCategory() {
-	if(selectedRole?.name==='CIHPK'){categoryId=null;return;}
-  const available = masters.categories.filter(c => c.divisionId === divisionId && c.roleId === roleId);
-  categoryId = available.find(c => c.name === existing?.workDivision)?.id ?? available[0]?.id ?? null;
+  const originalRole = existing && division === existing.primaryDivision && (selectedRole?.name ?? '') === existing.role;
+  categoryId = originalRole
+   ? categories.find(c => c.name === existing.workDivision)?.id ?? null
+   : categories[0]?.id ?? null;
  }
  let masterRequest = 0;
  async function loadMasters(preserve = false) {

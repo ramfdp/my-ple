@@ -3,7 +3,17 @@
  import {onDestroy, tick} from 'svelte';
  import { locale, t as translate } from '$lib/i18n';
 	import {commentReactions,labelDate} from '$lib/workspace';
-	import { notifications, dismissNotification, markAllRead, markRead } from '$lib/notifications';
+	import { notifications, dismissNotification, dismissReadNotifications, markAllRead, markRead } from '$lib/notifications';
+	let clearing = $state(false);
+	let clearFailed = $state(false);
+	async function clearRead() {
+		if (!confirm($translate("Hapus semua notifikasi yang sudah dibaca?"))) return;
+		clearing = true;
+		clearFailed = false;
+		try { await dismissReadNotifications(); }
+		catch { clearFailed = true; }
+		finally { clearing = false; }
+	}
 	let open = $state(false);
 	let badgeOpen = $state(false);
 	let previousUnread = 0;
@@ -53,7 +63,14 @@
 		<span class="notification-badge" aria-hidden="true"><span class="notification-badge-inner">{$notifications.unread > 99 ? '99+' : $notifications.unread}</span></span>
 	</button>
 		<section bind:this={panel} popover="auto" ontoggle={(event) => open = event.newState === 'open'} class="notification-panel" style:left={left+'px'} style:top={top+'px'} style:max-height={'min(480px, calc(100dvh - '+(top+12)+'px))'} aria-label={$translate("Daftar notifikasi")}>
-			<header><strong>{$translate("Notifikasi")}</strong>{#if $notifications.unread}<button type="button" onclick={() => void markAllRead().catch(() => {})}>{$translate("Tandai semua dibaca")}</button>{/if}</header>
+			<header>
+				<strong>{$translate("Notifikasi")}</strong>
+				<div class="notification-actions">
+					{#if $notifications.unread}<button type="button" onclick={() => void markAllRead().catch(() => {})}>{$translate("Tandai semua dibaca")}</button>{/if}
+					<button type="button" disabled={clearing || !$notifications.items.some(item => item.readAt)} onclick={clearRead}>{$translate("Hapus semua pesan")}</button>
+				</div>
+			</header>
+			{#if clearFailed}<p role="alert">{$translate("Gagal menghapus notifikasi.")}</p>{/if}
 			<DesktopPushControl/>
 			{#if !$notifications.items.length}<p class="notification-empty">{$translate("Belum ada notifikasi.")}</p>{/if}
 			<ul>

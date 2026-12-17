@@ -130,6 +130,14 @@ func (db *Database) MarkAllNotificationsRead(ctx context.Context, userID string)
 	return err
 }
 
+func (db *Database) DismissReadNotifications(ctx context.Context, userID string) error {
+	_, err := db.Conn.ExecContext(ctx, `UPDATE notification_user_states s SET dismissed_at=NOW()
+		FROM notifications n WHERE s.notification_id=n.id AND s.user_id=$1
+		AND s.read_at IS NOT NULL AND s.dismissed_at IS NULL
+		AND n.created_at>=NOW()-INTERVAL '72 hours' AND notification_visible(n.id,$1)`, userID)
+	return err
+}
+
 func (db *Database) DismissNotification(ctx context.Context, notificationID, userID string) error {
 	result, err := db.Conn.ExecContext(ctx, `INSERT INTO notification_user_states(notification_id,user_id,dismissed_at)
 		SELECT id,$2,NOW() FROM notifications WHERE notification_visible(id,$2) AND id=$1 AND created_at>=NOW()-INTERVAL '72 hours'

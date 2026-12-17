@@ -98,6 +98,8 @@
 .notification-panel:popover-open, .reaction-picker:popover-open { opacity: 1; transform: translateY(0) scale(1); }
 @starting-style { .notification-panel:popover-open, .reaction-picker:popover-open { opacity: 0; transform: translateY(-10px) scale(.94); } }
 .notification-panel header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 18px 18px 14px; border-bottom: 1px solid var(--his-border); background: linear-gradient(135deg, var(--his-primary-soft), #fff 72%); }
+.notification-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-left: auto; }
+.notification-panel header button:disabled { opacity: .55; cursor: default; }
 .notification-panel header strong { font-size: 1rem; }
 .notification-panel header button, .notification-dismiss { border: 0; background: transparent; color: var(--his-primary); cursor: pointer; font: inherit; font-size: .78rem; }
 .notification-panel ul { margin: 0; padding: 0; list-style: none; }

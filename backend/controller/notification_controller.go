@@ -45,6 +45,16 @@ func (c *NotificationController) MarkAllRead(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (c *NotificationController) DismissRead(w http.ResponseWriter, r *http.Request) {
+	current, _ := middleware.GetClaims(r.Context())
+	if err := c.DB.DismissReadNotifications(r.Context(), current.ID); err != nil {
+		log.Printf("dismiss read notifications: %v", err)
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal menghapus notifikasi."})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (c *NotificationController) Update(w http.ResponseWriter, r *http.Request) {
 	current, _ := middleware.GetClaims(r.Context())
 	path := strings.TrimPrefix(r.URL.Path, "/notifications/")

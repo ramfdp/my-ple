@@ -23,6 +23,11 @@ export async function markAllRead() {
 	notifications.update((state) => ({ items: state.items.map((item) => ({ ...item, readAt: item.readAt ?? readAt })), unread: 0 }));
 }
 
+export async function dismissReadNotifications() {
+	await api('/notifications/dismiss-read', { method: 'PATCH' });
+	notifications.update((state) => ({ ...state, items: state.items.filter(item => !item.readAt) }));
+}
+
 export async function dismissNotification(id: string) {
 	await api(`/notifications/${id}/dismiss`, { method: 'PATCH' });
 	notifications.update((state) => ({ items: state.items.filter((entry) => entry.id !== id), unread: Math.max(0, state.unread - (state.items.some(entry => entry.id === id && !entry.readAt) ? 1 : 0)) }));

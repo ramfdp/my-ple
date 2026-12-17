@@ -318,6 +318,10 @@ func protectedHandler(database *db.Database, authCtrl *controller.AuthController
 			notificationCtrl.MarkAllRead(w, r)
 			return
 		}
+		if r.Method == http.MethodPatch && r.URL.Path == "/notifications/dismiss-read" {
+			notificationCtrl.DismissRead(w, r)
+			return
+		}
 		if r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/notifications/") {
 			notificationCtrl.Update(w, r)
 			return
