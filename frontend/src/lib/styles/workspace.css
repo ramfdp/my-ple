@@ -159,6 +159,23 @@
 	transition: background 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
 }
 
+.workspace-page a.ws-button {
+	display: inline-block;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.workspace-page :is(a.ws-button, .ws-toggle):is(:hover, :focus-visible) {
+	border-color: var(--his-primary);
+	background: #ecfdf5;
+	color: var(--his-primary-dark);
+}
+
+.workspace-page :is(a.ws-button, .ws-toggle, .ws-link):focus-visible {
+	outline: 2px solid var(--his-primary);
+	outline-offset: -2px;
+}
+
 .workspace-page button:disabled { opacity: .55; cursor: not-allowed; }
 
 .workspace-page button[aria-current='page'],
@@ -302,6 +319,45 @@
 }
 
 .workspace-page .ws-link:hover { color: var(--his-primary); }
+
+.ws-tasks :is(th, td) {
+	padding: 9px 6px;
+	max-width: none;
+	white-space: nowrap;
+}
+
+.ws-tasks :is(button, .ws-button) { padding: 6px 9px; }
+
+.ws-tasks .ws-title { width: 42%; min-width: 220px; }
+.ws-tasks .ws-names { width: 27%; min-width: 150px; }
+.ws-tasks .ws-project { width: 31%; min-width: 170px; }
+
+.ws-tasks :is(.ws-title, .ws-names, .ws-project) {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	padding-inline: 10px;
+}
+
+.ws-tasks :is(.ws-link, .ws-title span, .ws-project span) {
+	display: block;
+	width: 100%;
+	line-height: 1.4;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.ws-clipped {
+	line-height: 1.4;
+	max-height: calc(var(--lines) * 1lh);
+	overflow: clip;
+}
+
+.workspace-page .ws-tasks button.ws-toggle {
+	min-width: 28px;
+	padding: 0 6px;
+	min-height: 24px;
+	color: var(--his-primary-dark);
+}
 
 /* ─── Status badges ──────────────────────────────────────────────────────── */
 .ws-status {
