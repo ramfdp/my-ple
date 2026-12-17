@@ -408,6 +408,43 @@ func (db *Database) SaveWorkItem(ctx context.Context, userID string, division in
 	}
 	return db.WorkItem(ctx, userID, id)
 }
+// ArchiveDoneWorkItems returns affected divisions for one refresh per workspace.
+func (db *Database) ArchiveDoneWorkItems(ctx context.Context) ([]int, error) {
+	// A task can start as DONE. Only status transitions and restores restart its clock.
+	// Freeze versions before locking so a concurrent restore or edit wins.
+	rows, err := db.Conn.QueryContext(ctx, `WITH eligible AS MATERIALIZED (
+		SELECT t.id, t.version FROM work_items t
+		WHERE t.archived_at IS NULL AND t.status='DONE'
+		  AND t.created_at < NOW() - INTERVAL '72 hours'
+		  AND NOT EXISTS (
+			SELECT 1 FROM work_item_activity a WHERE a.work_item_id=t.id
+			  AND a.created_at >= NOW() - INTERVAL '72 hours'
+			  AND a.action IN ('STATUS_CHANGE','RESTORE')
+		  )
+	), archived AS (
+		UPDATE work_items t SET archived_at=NOW(), updated_at=NOW(), version=t.version+1
+		FROM eligible e WHERE t.id=e.id AND t.version=e.version
+		RETURNING t.id,t.division_id,t.title
+	), logged AS (
+		INSERT INTO work_item_activity(id,work_item_id,action,field_name,old_value)
+		SELECT gen_random_uuid(),id,'ARCHIVE','autoArchive',to_jsonb(title) FROM archived
+	)
+	SELECT DISTINCT division_id FROM archived`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var divisions []int
+	for rows.Next() {
+		var division int
+		if err := rows.Scan(&division); err != nil {
+			return nil, err
+		}
+		divisions = append(divisions, division)
+	}
+	return divisions, rows.Err()
+}
+
 func (db *Database) ArchiveWorkItem(ctx context.Context, userID, id string, version int) error {
 	t, err := db.WorkItem(ctx, userID, id)
 	if err != nil {

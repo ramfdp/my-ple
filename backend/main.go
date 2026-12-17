@@ -461,7 +461,16 @@ func startCleanup(database *db.Database) func() {
 		timer := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
 		defer timer.Stop()
 		weekly := controller.NewWeeklyLifecycle(database)
+		changes := notification.Service{DB: database}
 		runMinuteTasks := func() {
+			divisions, err := database.ArchiveDoneWorkItems(ctx)
+			if err != nil {
+				fmt.Printf("Workspace auto-archive error: %v\n", err)
+			} else {
+				for _, division := range divisions {
+					changes.Changed(ctx, "workspace.changed", division, "", 0)
+				}
+			}
 			if err := database.AutoClockOut(ctx); err != nil {
 				fmt.Printf("Attendance auto clock-out error: %v\n", err)
 			}

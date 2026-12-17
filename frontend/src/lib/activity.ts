@@ -23,5 +23,6 @@ export function formatActivity(activity: Activity, language: Language = 'id') {
  if (activity.field === 'revisionCount' && typeof activity.newValue === 'number') {
   message = translate('meminta revisi {revision}', language, {revision: `revisi-${activity.newValue}`});
  }
- return { title: `${activity.actorName || translate('Pengguna',language)} ${message}`, timestamp: new Date(activity.createdAt).toLocaleString(language==='en'?'en-GB':'id-ID') };
+ const actor = activity.field === 'autoArchive' ? (language === 'en' ? 'System' : 'Sistem') : activity.actorName || translate('Pengguna',language);
+ return { title: `${actor} ${message}`, timestamp: new Date(activity.createdAt).toLocaleString(language==='en'?'en-GB':'id-ID') };
 }
