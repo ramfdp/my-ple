@@ -34,3 +34,6 @@
   .project-page, .project-page dialog[open] { animation: project-appear .2s ease-out; }
   @keyframes project-appear { from { opacity: 0; } to { opacity: 1; } }
 }
+
+.project-page dialog label.delete-confirm { display: flex; align-items: flex-start; gap: .6rem; }
+.project-page .delete-confirm input { width: auto; flex-shrink: 0; }

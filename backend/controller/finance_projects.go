@@ -58,7 +58,8 @@ type financeProjectStore interface {
 	CreateFinanceProject(context.Context, string, string, string) (db.FinanceProject, error)
 	GetFinanceProject(context.Context, int64) (db.FinanceProject, error)
 	UpdateFinanceProject(context.Context, int64, string, *string, *string) (db.FinanceProject, error)
-	DeleteFinanceProject(context.Context, int64) error
+	PreviewProjectDeletion(context.Context, int64) (db.ProjectDeletion, error)
+	DeleteFinanceProject(context.Context, int64, string) error
 }
 
 func canUseFinance(role string) bool {
@@ -157,7 +158,16 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 		}
 		switch r.Method {
 		case http.MethodGet:
-			p, err = store.GetFinanceProject(r.Context(), int64(id))
+			if r.URL.Query().Get("preview") == "delete" {
+				var d db.ProjectDeletion
+				d, err = store.PreviewProjectDeletion(r.Context(), int64(id))
+				if err == nil {
+					WriteJSON(w, 200, map[string]any{"counts": d, "confirmation": d.Confirmation(int64(id))})
+					return
+				}
+			} else {
+				p, err = store.GetFinanceProject(r.Context(), int64(id))
+			}
 		case http.MethodPatch:
 			name, image, code, message := readFinanceProject(w, r)
 			if message != "" {
@@ -166,11 +176,15 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 			}
 			p, err = store.UpdateFinanceProject(r.Context(), int64(id), name, image, code)
 		case http.MethodDelete:
-			err = store.DeleteFinanceProject(r.Context(), int64(id))
+			err = store.DeleteFinanceProject(r.Context(), int64(id), r.URL.Query().Get("confirmDelete"))
 			status = http.StatusNoContent
 		}
 	default:
 		fail(405, "Metode tidak diizinkan.")
+		return
+	}
+	if errors.Is(err, db.ErrProjectDeletionChanged) {
+		fail(409, "Jumlah data proyek berubah. Tutup dialog dan periksa kembali sebelum menghapus.")
 		return
 	}
 	if db.IsFinanceProjectCodeConflict(err) {

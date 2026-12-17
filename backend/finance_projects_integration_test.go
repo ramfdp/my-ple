@@ -25,7 +25,7 @@ func TestPostgresFinanceProjects(t *testing.T) {
 	}
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
-	if _, e := conn.Exec(`CREATE TEMP TABLE finance_projects (LIKE public.finance_projects INCLUDING DEFAULTS INCLUDING CONSTRAINTS); CREATE UNIQUE INDEX finance_projects_code_unique ON finance_projects(code) WHERE code <> ''; CREATE TEMP SEQUENCE test_project_id; ALTER TABLE finance_projects ALTER COLUMN id SET DEFAULT nextval('test_project_id')`); e != nil {
+	if _, e := conn.Exec(`CREATE TEMP TABLE finance_projects (LIKE public.finance_projects INCLUDING DEFAULTS INCLUDING CONSTRAINTS); ALTER TABLE finance_projects ADD PRIMARY KEY(id); CREATE UNIQUE INDEX finance_projects_code_unique ON finance_projects(code) WHERE code <> ''; CREATE TEMP SEQUENCE test_project_id; ALTER TABLE finance_projects ALTER COLUMN id SET DEFAULT nextval('test_project_id')`); e != nil {
 		t.Fatal(e)
 	}
 	call := func(role, method, path, body string, want int) string {
@@ -99,7 +99,27 @@ func TestPostgresFinanceProjects(t *testing.T) {
 	secondPath := fmt.Sprintf("%s/%d", path, second.Project.ID)
 	call("Finance", "PATCH", secondPath, `{"name":"Second","code":"00504"}`, 200)
 	call("Finance", "PATCH", secondPath, `{"name":"Second","code":""}`, 200)
-	call("Finance", "DELETE", secondPath, "", 204)
+	for _, table := range []string{"finance_project_entries", "finance_inventory", "finance_journal", "cash_requests", "finance_project_guests"} {
+		if _, err := conn.Exec(fmt.Sprintf("CREATE TEMP TABLE %s (project_id integer REFERENCES finance_projects(id)); INSERT INTO %s VALUES (%d)", table, table, second.Project.ID)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preview := func() string {
+		var result struct {
+			Counts       db.ProjectDeletion
+			Confirmation string
+		}
+		body := call("Finance", "GET", secondPath+"?preview=delete", "", 200)
+		if err := json.Unmarshal([]byte(body), &result); err != nil || result.Confirmation == "" || result.Counts != (db.ProjectDeletion{Entries: 1, Inventory: 1, Journal: 1, Cash: 1, Guests: 1}) {
+			t.Fatal(body)
+		}
+		return result.Confirmation
+	}
+	confirmation := preview()
+	call("Finance", "DELETE", secondPath+"?confirmDelete="+confirmation+"0", "", 409)
+	preview()
+	call("Finance", "DELETE", secondPath+"?confirmDelete="+confirmation, "", 204)
+	call("Finance", "GET", secondPath, "", 404)
 	if got := call("Keuangan", "DELETE", projectPath, "", 204); got != "" {
 		t.Fatal(got)
 	}

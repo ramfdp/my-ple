@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { api } from '$lib/api';
+  import { api, APIError } from '$lib/api';
 
   import { filterProjects, projectLabel, projectPayload, validProjectCode, imageError, readImage, type FinanceProject, type ImageFilter } from '$lib/finance-projects';
   import './projects.css';
@@ -12,6 +12,9 @@
   let matches = $derived(filterProjects(projects, search, filter));
   const projectsPath = '/finance/projects';
   let openMenu = $state<number>(), selected = $state<FinanceProject>(), deleting = $state(false);
+  type Preview = { counts: { entries: number; inventory: number; journal: number; cash: number; guests: number }; confirmation: string };
+  let preview = $state<Preview>(), confirmed = $state(false);
+  let request = 0;
   let addButton: HTMLButtonElement;
   let dialog: HTMLDialogElement, name = $state(''), code = $state(''), files = $state<FileList>(), saving = $state(false), message = $state('');
   let dialogTitle = $derived(deleting ? 'Hapus proyek' : selected ? 'Edit proyek' : 'Tambah proyek');
@@ -43,6 +46,18 @@
     message = '';
     await tick();
     dialog.showModal();
+    const current = ++request;
+    preview = undefined;
+    confirmed = false;
+    if (remove && project) {
+      try {
+        const result = await api<Preview>(`${projectsPath}/${project.id}?preview=delete`);
+        if (!result.confirmation || !result.counts) throw new Error();
+        if (current === request) preview = result;
+      } catch {
+        if (current === request) message = 'Data proyek gagal diperiksa. Tutup dialog dan coba lagi.';
+      }
+    }
   }
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -57,7 +72,8 @@
     saving = true;
     try {
       if (deleting) {
-        await api<void>(path, {method:'DELETE'});
+        if (!preview || !confirmed) return;
+        await api<void>(`${path}?confirmDelete=${encodeURIComponent(preview.confirmation)}`, {method:'DELETE'});
         projects = projects.filter(project => project.id !== id);
       } else {
         const image = file ? await readImage(file) : undefined;
@@ -75,7 +91,12 @@
       }
       await tick();
       dialog.close();
-    } catch { message = deleting ? 'Proyek belum terhapus. Coba lagi.' : 'Proyek belum tersimpan. Periksa kode, nama, atau gambar dan coba lagi.'; }
+    } catch (error) {
+      if (deleting && error instanceof APIError && error.status === 409) {
+        preview = undefined;
+        message = error.message;
+      } else message = deleting ? 'Proyek belum terhapus. Coba lagi.' : 'Proyek belum tersimpan. Periksa kode, nama, atau gambar dan coba lagi.';
+    }
     finally { saving = false; }
   }
 </script>
@@ -119,7 +140,20 @@
     <form onsubmit={save}>
       <h2 id="project-dialog-title">{dialogTitle}</h2>
       {#if deleting}
-        <p>Hapus proyek <strong>{selected?.name}</strong> secara permanen?</p>
+        <p>Proyek <strong>{selected?.name}</strong> dan seluruh data berikut akan dihapus permanen, termasuk lampiran. Tindakan ini tidak dapat dibatalkan.</p>
+        {#if preview}
+          {@const counts = preview.counts}
+          <ul aria-live="polite">
+            <li>{counts.entries} transaksi atau rekap pengajuan</li>
+            <li>{counts.cash} pengajuan kas</li>
+            <li>{counts.inventory} catatan inventaris</li>
+            <li>{counts.journal} entri jurnal</li>
+            <li>{counts.guests} akses tamu</li>
+          </ul>
+          <label class="delete-confirm"><input type="checkbox" required bind:checked={confirmed} disabled={saving} />Saya sudah memeriksa data dan menyetujui penghapusan permanen.</label>
+        {:else if !message}
+          <p role="status">Memeriksa data proyek...</p>
+        {/if}
       {:else}
         <label>Kode Proyek (opsional)<input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="504" title="Gunakan hanya angka (0–9)" bind:value={code} disabled={saving} /></label>
         <label>Nama proyek<input required bind:value={name} disabled={saving} /></label>
@@ -130,7 +164,7 @@
       {#if message}<p role="alert">{message}</p>{/if}
       <div class="project-actions">
         <button type="button" disabled={saving} onclick={() => dialog.close()}>Batal</button>
-        <button disabled={saving}>{deleting ? (saving ? 'Menghapus…' : 'Hapus proyek') : (saving ? 'Menyimpan…' : 'Simpan')}</button>
+        <button disabled={saving || (deleting && (!preview || !confirmed))}>{deleting ? (saving ? 'Menghapus…' : 'Hapus permanen') : (saving ? 'Menyimpan…' : 'Simpan')}</button>
       </div>
     </form>
   </dialog>

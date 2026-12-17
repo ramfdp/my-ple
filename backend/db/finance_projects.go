@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -56,7 +57,70 @@ func (db *Database) UpdateFinanceProject(ctx context.Context, id int64, name str
 	return p, err
 }
 
-func (db *Database) DeleteFinanceProject(ctx context.Context, id int64) error {
+type ProjectDeletion struct {
+	Entries   int64 `json:"entries"`
+	Inventory int64 `json:"inventory"`
+	Journal   int64 `json:"journal"`
+	Cash      int64 `json:"cash"`
+	Guests    int64 `json:"guests"`
+}
+
+func (d ProjectDeletion) Confirmation(id int64) string {
+	return fmt.Sprintf("%d-%d-%d-%d-%d-%d", id, d.Entries, d.Inventory, d.Journal, d.Cash, d.Guests)
+}
+
+func (db *Database) PreviewProjectDeletion(ctx context.Context, id int64) (ProjectDeletion, error) {
+	var d ProjectDeletion
+	err := db.Conn.QueryRowContext(ctx, `SELECT
+ (SELECT count(*) FROM finance_project_entries WHERE project_id=$1),
+ (SELECT count(*) FROM finance_inventory WHERE project_id=$1),
+ (SELECT count(*) FROM finance_journal WHERE project_id=$1),
+ (SELECT count(*) FROM cash_requests WHERE project_id=$1),
+ (SELECT count(*) FROM finance_project_guests WHERE project_id=$1)
+ FROM finance_projects WHERE id=$1`, id).Scan(&d.Entries, &d.Inventory, &d.Journal, &d.Cash, &d.Guests)
+	return d, err
+}
+
+var ErrProjectDeletionChanged = errors.New("project deletion counts changed")
+
+func (db *Database) DeleteFinanceProject(ctx context.Context, id int64, confirmation string) error {
+	if confirmation != "" {
+		tx, err := db.Conn.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if err = tx.QueryRowContext(ctx, `SELECT id FROM finance_projects WHERE id=$1 FOR UPDATE`, id).Scan(&id); err != nil {
+			return err
+		}
+		// Delete approved entries before their cash requests. Roll back if the preview is stale.
+		var d ProjectDeletion
+		for _, step := range []struct {
+			query string
+			count *int64
+		}{
+			{`DELETE FROM finance_project_entries WHERE project_id=$1`, &d.Entries},
+			{`DELETE FROM finance_inventory WHERE project_id=$1`, &d.Inventory},
+			{`DELETE FROM finance_journal WHERE project_id=$1`, &d.Journal},
+			{`DELETE FROM cash_requests WHERE project_id=$1`, &d.Cash},
+			{`DELETE FROM finance_project_guests WHERE project_id=$1`, &d.Guests},
+		} {
+			result, err := tx.ExecContext(ctx, step.query, id)
+			if err != nil {
+				return err
+			}
+			if *step.count, err = result.RowsAffected(); err != nil {
+				return err
+			}
+		}
+		if confirmation != d.Confirmation(id) {
+			return ErrProjectDeletionChanged
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM finance_projects WHERE id=$1`, id); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
 	result, err := db.Conn.ExecContext(ctx, `DELETE FROM finance_projects WHERE id=$1`, id)
 	if financeInventoryFKViolation(err) {
 		return ErrFinanceProjectHasInventory
