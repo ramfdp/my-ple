@@ -38,10 +38,11 @@ func ownsAvatar(id, path string) bool {
 }
 
 type AuthController struct {
-	DB           *db.Database
-	SessionTTL   time.Duration
-	SecureCookie bool
-	OnLogout     func(string)
+	DB                                     *db.Database
+	SessionTTL                             time.Duration
+	SecureCookie                           bool
+	OnLogout                               func(string)
+	loginIPs, loginAccounts, unknownLogins attemptLimiter
 }
 
 func NewAuthController(database *db.Database, sessionTTL time.Duration, secureCookie bool) *AuthController {
@@ -133,7 +134,23 @@ func (c *AuthController) Register(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusCreated, map[string]any{"user": model.PublicUser(u)})
 }
 
+func (c *AuthController) allowLoginAccount(id, identifier string, now time.Time) bool {
+	if id == "" {
+		return c.unknownLogins.allow(middleware.HashToken(strings.ToLower(identifier)), 5, now)
+	}
+	return c.loginAccounts.allow(id, 5, now)
+}
+
+func loginLimited(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "60")
+	WriteJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Terlalu banyak percobaan login. Coba lagi dalam satu menit."})
+}
+
 func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
+	if !c.loginIPs.allow(peerIP(r.RemoteAddr), 60, time.Now()) {
+		loginLimited(w)
+		return
+	}
 	var input model.Credentials
 	if !DecodeJSON(w, r, &input) {
 		return
@@ -143,6 +160,10 @@ func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
 		identifier = strings.TrimSpace(input.Email)
 	}
 	u, err := c.DB.FindUser(r.Context(), identifier)
+	if !c.allowLoginAccount(u.ID, identifier, time.Now()) {
+		loginLimited(w)
+		return
+	}
 	if err != nil || !u.IsActive || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(input.Password)) != nil {
 		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "Username/email atau password salah."})
 		return

@@ -8,12 +8,10 @@ import (
 	"io"
 	"mime/multipart"
 	"my-ple-backend/db"
-	"net"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -26,37 +24,11 @@ var cashItems = map[string]bool{"ATK": true, "APD": true, "BBM": true, "DAPUR": 
 var amountPattern = regexp.MustCompile(`^[0-9]{1,16}(\.[0-9]{1,2})?$`)
 var cashExtensions = map[string]string{"application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg"}
 
-// Fixed one-minute window per direct TCP peer. Forwarding headers aren't trusted;
-// clients behind a reverse proxy deliberately share its quota. Fail closed at capacity.
-type cashLimiter struct {
-	mu     sync.Mutex
-	until  time.Time
-	counts map[string]int
-}
-
-func (l *cashLimiter) allow(addr string, now time.Time) bool {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		host = "unknown"
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !now.Before(l.until) {
-		l.until = now.Add(time.Minute)
-		l.counts = make(map[string]int)
-	}
-	n := l.counts[host]
-	if n >= 10 || n == 0 && len(l.counts) >= 4096 {
-		return false
-	}
-	l.counts[host] = n + 1
-	return true
-}
 func cashError(w http.ResponseWriter, status int) {
 	WriteJSON(w, status, map[string]string{"error": http.StatusText(status)})
 }
 func PublicCashRequests(database *db.Database) http.Handler {
-	limiter := new(cashLimiter)
+	limiter := new(attemptLimiter)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -64,7 +36,7 @@ func PublicCashRequests(database *db.Database) http.Handler {
 			cashError(w, 405)
 			return
 		}
-		if !limiter.allow(r.RemoteAddr, time.Now()) {
+		if !limiter.allow(peerIP(r.RemoteAddr), 10, time.Now()) {
 			w.Header().Set("Retry-After", "60")
 			cashError(w, 429)
 			return

@@ -11,3 +11,4 @@
 /ai-secrets/
 *.token
 /.codex
+/strix_runs
