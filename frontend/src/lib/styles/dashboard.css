@@ -23,7 +23,7 @@
 .dashboard-header > div:first-child { flex: 1 1 320px; min-width: 0; overflow-wrap: break-word; }
 
 .dashboard-kicker {
-	margin: 0 0 10px;
+	margin: 0 0 px;
 	color: var(--his-primary);
 	font-size: 0.7rem;
 	font-weight: 700;
