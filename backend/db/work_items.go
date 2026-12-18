@@ -396,7 +396,7 @@ func (db *Database) SaveWorkItem(ctx context.Context, userID string, division in
 		return empty, err
 	}
 	if len(added) > 0 {
-		err = workAssignmentNotification(ctx, tx, id, userID, added)
+		err = workAssignmentNotification(ctx, tx, id, userID, added, old.ID == "")
 	} else if fieldsChanged {
 		err = workspaceNotification(ctx, tx, id, userID, "Pekerjaan diperbarui")
 	}

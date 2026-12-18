@@ -97,9 +97,13 @@ func sendNextDesktop(ctx context.Context, database *db.Database, opts *webpush.O
  FROM due WHERE (d.subscription_id,d.event_key)=(due.subscription_id,due.event_key) RETURNING d.*
  )
  SELECT p.id,c.event_key,c.attempts,p.endpoint,p.p256dh,p.auth,u.language,
- COALESCE(n.type,'attendance'),COALESCE(n.entity_id::text,''),COALESCE(n.data->>'workspaceId',''),
+ CASE WHEN n.type='work_item_assigned' AND n.data->>'taskCreated'='true'
+      THEN 'new_task_assigned' ELSE COALESCE(n.type,'attendance') END,
+ COALESCE(n.entity_id::text,''),COALESCE(n.data->>'workspaceId',''),
  u.is_active AND s.revoked_at IS NULL AND s.expires_at>now() AND
  CASE WHEN c.notification_id IS NOT NULL THEN notification_visible(n.id,u.id) AND n.created_at>=now()-interval '72 hours'
+ AND (n.data->>'taskCreated' IS DISTINCT FROM 'true' OR EXISTS (
+ SELECT 1 FROM work_item_assignees a WHERE a.work_item_id=n.entity_id AND a.user_id=u.id))
  ELSE c.reminder_date=(now() AT TIME ZONE 'Asia/Jakarta')::date
  AND NOT EXISTS(SELECT 1 FROM attendance WHERE user_id=u.id AND attendance_date=c.reminder_date)
  AND NOT EXISTS(SELECT 1 FROM leave_requests WHERE user_id=u.id AND status='APPROVED' AND c.reminder_date BETWEEN start_date AND end_date) END

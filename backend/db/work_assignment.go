@@ -9,7 +9,7 @@ import (
 	"my-ple-backend/model"
 )
 
-func workAssignmentNotification(ctx context.Context, tx *sql.Tx, id, actor string, added []string) error {
+func workAssignmentNotification(ctx context.Context, tx *sql.Tx, id, actor string, added []string, created bool) error {
 	var payload model.WorkAssignmentEmail
 	var version int
 	err := tx.QueryRowContext(ctx, `SELECT t.title,t.description,t.division_id,COALESCE(j.name,'Tanpa project'),u.name,
@@ -24,7 +24,10 @@ func workAssignmentNotification(ctx context.Context, tx *sql.Tx, id, actor strin
 		return err
 	}
 	payload.Message = "Anda ditugaskan ke pekerjaan baru"
-	data, err := json.Marshal(payload)
+	data, err := json.Marshal(struct {
+		model.WorkAssignmentEmail
+		TaskCreated bool `json:"taskCreated,omitempty"`
+	}{payload, created})
 	if err != nil {
 		return err
 	}
@@ -36,6 +39,9 @@ func workAssignmentNotification(ctx context.Context, tx *sql.Tx, id, actor strin
 		if _, err = tx.ExecContext(ctx, `INSERT INTO notification_recipients(notification_id,user_id) VALUES($1,$2)`, event, recipient); err != nil {
 			return err
 		}
+	}
+	if created {
+		return nil
 	}
 	for _, recipient := range added {
 		var address string

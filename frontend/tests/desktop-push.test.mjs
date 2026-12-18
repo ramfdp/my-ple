@@ -16,6 +16,7 @@ test('desktop banners use a stable tag, a category-only preview, and an internal
  };
  vm.runInNewContext(readFileSync(new URL('../static/desktop-push.js',import.meta.url),'utf8'),{self, URL});
  for (const [kind, path] of Object.entries({
+  new_task_assigned:'/workspace/12?task=abc',
   attendance:'/attendance',zoom_booking_created:'/booking-zoom',workspace_task:'/workspace/12',work_item_assigned:'/workspace/12',
   leave_request_created:'/leave/approvals?request=abc',leave_request_approved:'/leave?request=abc',leave_request_rejected:'/leave?request=abc',
   overtime_submitted:'/overtime/approvals',overtime_approved:'/overtime',overtime_rejected:'/overtime',future_type:'/dashboard'
@@ -23,7 +24,8 @@ test('desktop banners use a stable tag, a category-only preview, and an internal
   let done;
   handlers.push({data:{json:()=>({kind,id:'key',entity:'abc',workspace:'12',message:'private details'})},waitUntil:p=>done=p});
   await done;
-  assert.equal(banner.title,'My PLE');
+  assert.equal(banner.title,kind === 'new_task_assigned' ? 'MyHIS' : 'My PLE');
+  if (kind === 'new_task_assigned') assert.equal(banner.body,'Anda mendapatkan penugasan pekerjaan baru.');
   assert.equal(banner.tag,'key');
   assert.ok(banner.body.length>0 && !banner.body.includes('private details'));
   handlers.notificationclick({notification:{...banner,close(){}},waitUntil:p=>done=p});

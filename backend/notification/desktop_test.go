@@ -83,6 +83,47 @@ func notificationTestDB(t *testing.T) (*db.Database, func(string, ...any)) {
 	return database, exec
 }
 
+func TestNewTaskPushPostgres(t *testing.T) {
+	database, exec := notificationTestDB(t)
+	ctx := context.Background()
+	actor, first, second, third := db.NewID(), db.NewID(), db.NewID(), db.NewID()
+	for _, user := range []string{actor, first, first, second, third} {
+		exec(`INSERT INTO users(id,name,email,role_id,username,password_hash)
+ SELECT $1::uuid,'test',$1::uuid::text||'@example.test',id,$1::uuid::text,'test' FROM roles WHERE name='IT' ON CONFLICT DO NOTHING`, user)
+		sid := db.NewID()
+		exec("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')", sid, user, db.NewID())
+		exec("INSERT INTO desktop_subscriptions(id,session_id,endpoint,p256dh,auth) VALUES($1,$2,$3,'key','auth')", db.NewID(), sid, "https://example.test/"+sid)
+	}
+	var division int
+	if err := database.Conn.QueryRow("SELECT id FROM divisions WHERE name='AI Dev'").Scan(&division); err != nil {
+		t.Fatal(err)
+	}
+	in := model.WorkItemInput{Title: "test", Status: model.WorkTodo, Priority: model.PriorityMedium, AssigneeIDs: []string{first, second}}
+	task, err := database.SaveWorkItem(ctx, actor, division, "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pushes, others, emails int
+	err = database.Conn.QueryRow(`SELECT count(*),count(*) FILTER (WHERE s.user_id NOT IN ($2,$3)),
+ (SELECT count(*) FROM zoom_booking_email_deliveries WHERE work_item_id=$1)
+ FROM desktop_deliveries d JOIN notifications n ON n.id=d.notification_id
+ JOIN desktop_subscriptions p ON p.id=d.subscription_id JOIN sessions s ON s.id=p.session_id
+ WHERE n.entity_id=$1 AND n.data->>'taskCreated'='true'`, task.ID, first, second).Scan(&pushes, &others, &emails)
+	if err != nil || pushes != 3 || others != 0 || emails != 0 {
+		t.Fatalf("pushes=%d others=%d emails=%d err=%v", pushes, others, emails, err)
+	}
+	in.Version = task.Version
+	in.AssigneeIDs = append(in.AssigneeIDs, third)
+	if _, err = database.SaveWorkItem(ctx, actor, division, task.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	err = database.Conn.QueryRow(`SELECT count(*) FROM zoom_booking_email_deliveries e JOIN notifications n ON n.id=e.notification_id
+ WHERE e.work_item_id=$1 AND e.recipient_user_id=$2 AND e.notification_type='work_item_assignment' AND n.data->>'taskCreated' IS NULL`, task.ID, third).Scan(&emails)
+	if err != nil || emails != 1 {
+		t.Fatalf("edit emails=%d err=%v", emails, err)
+	}
+}
+
 func TestDesktopDeliveryPostgres(t *testing.T) {
 	database, exec := notificationTestDB(t)
 	conn := database.Conn

@@ -1,5 +1,9 @@
 function desktopMessage({kind, entity, workspace, language}) {
  const en = language === 'en';
+ if (kind === 'new_task_assigned') {
+  const path = /^\d+$/.test(workspace) && entity ? '/workspace/' + workspace + '?task=' + encodeURIComponent(entity) : '/workspace';
+  return [en ? 'You have been assigned a new task.' : 'Anda mendapatkan penugasan pekerjaan baru.', path];
+ }
  if (kind === 'attendance') return [en ? 'Attendance reminder' : 'Pengingat absensi', '/attendance'];
  if (kind === 'zoom_booking_created') return [en ? 'Zoom booking update' : 'Pembaruan booking Zoom', '/booking-zoom'];
  if (kind.startsWith('leave_request_')) {
@@ -15,7 +19,7 @@ self.addEventListener('push', event => {
  if (!event.data) return;
  const payload = event.data.json();
  const [body, path] = desktopMessage(payload);
- event.waitUntil(self.registration.showNotification('My PLE', {body, tag:payload.id, data:{path}}));
+ event.waitUntil(self.registration.showNotification(payload.kind === 'new_task_assigned' ? 'MyHIS' : 'My PLE', {body, tag:payload.id, data:{path}}));
 });
 
 self.addEventListener('notificationclick', event => {
