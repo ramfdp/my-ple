@@ -22,6 +22,7 @@
 	let exporting = $state(false);
  let exportDialog:HTMLDialogElement;
  let exportError=$state('');
+	let editDialog: HTMLDialogElement;
 	let editing = $state<Report | null>(null);
 	let deleting = $state<Report | null>(null);
 	let editJob=$state<Job|null>(null), jobsBusy=$state(true), saving=$state(false);
@@ -77,8 +78,9 @@
 			if(editDescription!==editing.description)patch.description=editDescription;
 			if(editJob.id&&editJob.id!==editing.jobId)Object.assign(patch,{jobId:editJob.id,workDivision:editJob.category,role:editJob.role,work:editJob.name});
 			await api<{ report: Report }>(`/reports/${editing.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+			editDialog.close();
 			editing = null;
-			if (selectedDivision !== null) await selectDivision(selectedDivision);
+			if (selectedDivision !== null) await selectDivision(selectedDivision, true);
 		} catch (err) {
 			if(err instanceof APIError&&err.data.code==='report_conflict')latest=err.data.report as Report;
 			error = err instanceof Error ? err.message : 'Laporan tidak dapat diperbarui.';
@@ -142,7 +144,7 @@
 										<td colspan="2" class="task-work-title" data-role={row.roleLabel} data-category={row.categoryLabel}><div class="job-heading"><span>{row.work}</span>{#if row.pics?.length}<small>{$translate("PIC:")} {row.pics.map(pic=>pic.name+(pic.isActive?'':' (Nonaktif)')).join(', ')}</small>{/if}</div></td><td class="task-actions"></td>
 									</tr>
 								{:else}
-									<tr id={'report-'+row.report.id}><td class="task-number">{row.displayNumber}</td><td class="task-description">{row.report.description}</td><td class="task-actions">{#if !period?.readOnly && $currentUser}<div class="report-row-actions"><button class="edit-report" type="button" onclick={() => { latest=null;remoteDeleted=false;editing = row.report; pickerReport=row.report; editDescription = row.report.description; }}>{$translate("Edit")}</button><button class="delete-report" type="button" onclick={() => (deleting = row.report)}>{$translate("Hapus")}</button></div>{:else}<span class="no-actions">—</span>{/if}</td></tr>
+									<tr id={'report-'+row.report.id}><td class="task-number">{row.displayNumber}</td><td class="task-description">{row.report.description}</td><td class="task-actions">{#if !period?.readOnly && $currentUser}<div class="report-row-actions"><button class="edit-report" type="button" onclick={async (event) => { event.currentTarget.focus(); latest=null;remoteDeleted=false;editing = row.report; pickerReport=row.report; editDescription = row.report.description; await tick(); editDialog.showModal(); }}>{$translate("Edit")}</button><button class="delete-report" type="button" onclick={() => (deleting = row.report)}>{$translate("Hapus")}</button></div>{:else}<span class="no-actions">—</span>{/if}</td></tr>
 								{/if}
 							{/each}{/if}
 						</tbody>
@@ -161,22 +163,22 @@
  <div class="delete-modal-actions"><button class="report-button" disabled={exporting} onclick={()=>exportReport('pdf')}>{$translate("Export PDF")}</button><button class="report-button" disabled={exporting} onclick={()=>exportReport('docx')}>{$translate("Export Word")}</button><button class="drawer-cancel" disabled={exporting} onclick={()=>exportDialog.close()}>{$translate("Batal")}</button></div>
 </dialog>
 
-{#if editing}
-	<div class="report-drawer-layer" transition:fade={{ duration: 180 }}>
-		<button class="report-drawer-backdrop" type="button" aria-label={$translate("Tutup edit laporan")} onclick={() => (editing = null)}></button>
-		<div class="report-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-report-title" transition:fade={{ duration: 180 }}>
-			<div class="report-drawer-header"><h2 id="edit-report-title">{$translate("Edit laporan")}</h2><button class="drawer-close" type="button" aria-label={$translate("Tutup")} onclick={() => (editing = null)}>×</button></div>
-			<form class="report-form report-drawer-form" onsubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
+<dialog bind:this={editDialog} class="report-edit-modal" aria-labelledby="edit-report-title"
+	oncancel={(event) => { if (saving) event.preventDefault(); }} onclose={() => (editing = null)}>
+	{#if editing}
+		<div class="report-edit-header"><h2 id="edit-report-title">{$translate("Edit laporan")}</h2><button class="drawer-close" type="button" aria-label={$translate("Tutup")} disabled={saving} onclick={() => editDialog.close()}>×</button></div>
+		<form class="report-form report-edit-form" onsubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
+			<div class="report-edit-fields">
 				{#key pickerReport}<JobPicker division={editing.primaryDivision} existing={pickerReport??editing} fixedDivision bind:selected={editJob} bind:busy={jobsBusy} />{/key}
 				<label>{$translate("Uraian pekerjaan yang dilakukan")}<textarea bind:value={editDescription} oninput={()=>editDescription=capitalizeReportDescription(editDescription)} rows="8" required></textarea></label>
 				{#if latest}<section role="status"><p>{$translate("Data server berubah (versi")} {latest.version}{$translate("). Draf Anda tetap tersedia di atas.")}</p><p>{$translate("Pekerjaan terbaru:")} {latest.work} · {latest.role} · {latest.workDivision}</p><p class="task-description">{latest.description}</p><button type="button" onclick={()=>{if(!latest||!editing)return;const descriptionChanged=editDescription!==editing.description;const jobChanged=editJob?.id!==editing.jobId; if(!descriptionChanged)editDescription=latest.description;if(!jobChanged)pickerReport=latest;editing=latest;latest=null;error=''}}>{$translate("Sudah dibandingkan — gunakan versi terbaru sebagai dasar draf")}</button><button type="button" onclick={()=>{if(!latest)return;editDescription=latest.description;pickerReport=latest;editing=latest;latest=null;error=''}}>{$translate("Gunakan data server")}</button></section>{/if}
 				{#if remoteDeleted}<p role="alert">{$translate("Laporan ini sudah dihapus atau diarsipkan. Draf Anda tetap tersedia untuk disalin.")}</p>{/if}
 				{#if error}<p role="alert">{$translate(error)}</p>{/if}
-				<div class="drawer-form-actions"><button class="report-submit" type="submit" disabled={saving || jobsBusy || !editJob || !!latest || remoteDeleted || period?.readOnly}>{saving ? $translate("Menyimpan…") : $translate("Simpan perubahan")}</button><button class="drawer-cancel" type="button" onclick={() => (editing = null)}>{$translate("Batal")}</button></div>
-			</form>
-		</div>
-	</div>
-{/if}
+			</div>
+			<div class="report-edit-actions"><button class="report-submit" type="submit" disabled={saving || jobsBusy || !editJob || !!latest || remoteDeleted || period?.readOnly}>{saving ? $translate("Menyimpan…") : $translate("Simpan perubahan")}</button><button class="drawer-cancel" type="button" disabled={saving} onclick={() => editDialog.close()}>{$translate("Batal")}</button></div>
+		</form>
+	{/if}
+</dialog>
 {#if deleting}
 	<div class="report-modal-layer" transition:fade={{ duration: 180 }}>
 		<button class="report-modal-backdrop" type="button" aria-label={$translate("Batal hapus laporan")} onclick={() => (deleting = null)}></button>
