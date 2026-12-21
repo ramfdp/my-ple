@@ -2,6 +2,7 @@
   import GuestBack from '../GuestBack.svelte';
   import { onMount, tick } from 'svelte';
   import { api, APIError } from '$lib/api';
+  import { t as translate } from '$lib/i18n';
   import { monthFor } from '$lib/cash-requests';
   import { localDate, rupiah } from '$lib/finance-dashboard';
   import { categories, subCategories, groupJournal, journalColumns, journalFilters, journalPath as internalPath, journalPayload, journalValues, matchesJournal,
@@ -166,7 +167,7 @@
 
 {#snippet panelActions(panel: Panel)}
   <div class="inbox-actions">
-    <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={loading || busy || !!loadError} onclick={() => openForm()}><span aria-hidden="true">＋</span> Add</button>
+    <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={loading || busy || !!loadError} onclick={() => openForm()}><span aria-hidden="true">＋</span> {$translate('Add')}</button>
     <button type="button" class="inbox-icon" class:active={Object.values(filters[panel]).some(value => value?.trim())} aria-label="Filter" title="Filter" aria-haspopup="dialog" onclick={() => openFilter(panel)}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>
     </button>
@@ -187,9 +188,9 @@
     <div class="inbox-actions journal-top-actions">
       <label class="inbox-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>
-        <input type="search" aria-label="Search Jurnal" placeholder="Search Jurnal" bind:value={search} oninput={clearRows} />
+        <input type="search" aria-label={$translate('Search Jurnal')} placeholder={$translate('Search Jurnal')} bind:value={search} oninput={clearRows} />
       </label>
-      <button type="button" class="inbox-icon journal-reset" onclick={reset}>Reset Dashboard</button>
+      <button type="button" class="inbox-icon journal-reset" onclick={reset}>{$translate('Reset Dashboard')}</button>
     </div>
   </header>
   <p class="inbox-note journal-explainer">Jurnal terpisah dari transaksi KAS; tidak ada pencatatan otomatis ke KAS. Bulan dihitung dari Tanggal.</p>

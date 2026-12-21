@@ -2,6 +2,7 @@
   import GuestBack from '../GuestBack.svelte';
   import { onMount, tick } from 'svelte';
   import { api, APIError, download, upload } from '$lib/api';
+  import { t as translate } from '$lib/i18n';
   import { monthFor } from '$lib/cash-requests';
   import { expenseColumns, expenseFilters, expenseFilterOptions, expenseValues, matchesExpense, type CashExpense, type ExpenseFilter } from '$lib/cash-expenses';
   import { attachmentAccept, entryBody, entryError, entryItems, entriesPath, formFields, formTitle, kindLabels, localDate, maxSequence, type Draft } from '$lib/finance-dashboard';
@@ -156,7 +157,7 @@
   <div class="inbox-top">
     <label class="inbox-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>
-      <input type="text" role="searchbox" aria-label="Search Pengeluaran KAS" placeholder="Search Pengeluaran KAS" bind:value={search} oninput={clearSelection} />
+      <input type="text" role="searchbox" aria-label={$translate('Search Pengeluaran KAS')} placeholder={$translate('Search Pengeluaran KAS')} bind:value={search} oninput={clearSelection} />
       {#if search}<button type="button" class="inbox-icon" aria-label="Clear Search" onclick={clearSearch}>×</button>{/if}
     </label>
   </div>
@@ -166,7 +167,7 @@
       <header class="inbox-toolbar">
         <div class="inbox-actions">{#if guest}<GuestBack projectId={activeProject.id} />{:else}<a href="/finance-app/pengeluaran-kas">Pengeluaran KAS</a>{/if}<span aria-hidden="true">›</span><h1 id="expense-title">{activeProject.name}</h1></div>
         <div class="inbox-actions">
-          <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openForm()}><span aria-hidden="true">＋</span> Add</button>
+          <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openForm()}><span aria-hidden="true">＋</span> {$translate('Add')}</button>
           <button type="button" class="inbox-icon" class:active={filterCount > 0} aria-label="Filter" aria-haspopup="dialog" title="Filter" disabled={busy} onclick={openFilter}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount}<small>{filterCount}</small>{/if}</button>
           <button type="button" class="inbox-icon" class:active={selecting} aria-label={selecting ? 'Cancel Selection' : 'Select Items'} aria-pressed={selecting} title={selecting ? 'Cancel Selection' : 'Select Items'} onclick={toggleSelection}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d={selecting ? 'm8 8 8 8m0-8-8 8' : 'm8 12 3 3 5-6'}/></svg></button>
         </div>
@@ -190,10 +191,10 @@
                 {#each expenseColumns as [key] (key)}
                   <td title={values[key]}>{values[key]}{#if key === 'project' && !selecting}<button type="button" class="inbox-hit" id={`expense-row-${row.id}`} aria-label={`Lihat detail transaksi ${row.id}`} aria-expanded={opened === row.id} onclick={() => show(row.id)}></button>{/if}</td>
                 {/each}
-                <td class="inbox-control">{#if row.hasAttachment}<button type="button" class="inbox-icon" title="Open File (Bukti Transaksi)" aria-label={`Open File (Bukti Transaksi) ${row.id}`} onclick={() => openProof(row)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13.5 14 7.5a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8"/></svg></button>{/if}</td>
+                <td class="inbox-control">{#if row.hasAttachment}<button type="button" class="inbox-icon" title={$translate('Open File (Bukti Transaksi)')} aria-label={`${$translate('Open File (Bukti Transaksi)')} ${row.id}`} onclick={() => openProof(row)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13.5 14 7.5a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8"/></svg></button>{/if}</td>
               </tr>
             {:else}
-              {#if !loadError}<tr><td class="inbox-empty" colspan={expenseColumns.length + (selecting ? 2 : 1)}><span role="status">{loading ? 'Memuat pengeluaran…' : 'No items'}</span></td></tr>{/if}
+              {#if !loadError}<tr><td class="inbox-empty" colspan={expenseColumns.length + (selecting ? 2 : 1)}><span role="status">{$translate(loading ? 'Memuat pengeluaran…' : 'No items')}</span></td></tr>{/if}
             {/each}
           </tbody>
         </table>

@@ -3,6 +3,7 @@
   import { onMount, tick } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import { api, APIError, apiUrl, upload } from '$lib/api';
+  import { t as translate } from '$lib/i18n';
   import { categoryCounts, categoryRail, groupInventory, inventoryBody, inventoryCategories, inventoryError, inventoryPath as internalPath,
     inventoryPhotoAccept, inventoryRevision, matchInventory, photoError, type InventoryCategory, type InventoryDraft,
     type InventoryFilter, type InventoryItem } from '$lib/finance-inventory';
@@ -197,7 +198,7 @@
   <div class="inbox-top">
     <label class="inbox-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>
-      <input type="text" role="searchbox" aria-label="Search Inventaris Kantor" placeholder="Search Inventaris Kantor" bind:value={search} oninput={() => opened = undefined} />
+      <input type="text" role="searchbox" aria-label={$translate('Search Inventaris Kantor')} placeholder={$translate('Search Inventaris Kantor')} bind:value={search} oninput={() => opened = undefined} />
       {#if search}<button type="button" class="inbox-icon" aria-label="Clear Search" onclick={() => { search = ''; opened = undefined; }}>×</button>{/if}
     </label>
   </div>
@@ -206,7 +207,7 @@
     <header class="inbox-toolbar">
       <div class="inbox-actions">{#if guest}<GuestBack projectId={projectId} />{:else}<a href="/finance-app/inventaris-kantor">Inventaris Kantor</a>{/if}<span aria-hidden="true">›</span><h1>{project?.name ?? 'Inventaris Kantor'}</h1></div>
       <div class="inbox-actions">
-        <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openMutation({ mode: 'form' })}><span aria-hidden="true">＋</span> Add</button>
+        <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy || loading || !!loadError} onclick={() => openMutation({ mode: 'form' })}><span aria-hidden="true">＋</span> {$translate('Add')}</button>
         <button type="button" class="inbox-icon" class:active={filterCount > 0 || !!category} aria-label="Filter" aria-haspopup="dialog" title="Filter" onclick={openFilter}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount || category}<small>{filterCount + Number(!!category)}</small>{/if}
         </button>
@@ -214,7 +215,7 @@
     </header>
     <div class="inventory-gallery" class:has-detail={!!detail}>
       <nav class="inventory-rail" aria-label="Kategori inventaris">
-        <button type="button" aria-pressed={category === ''} onclick={() => chooseCategory('')}><span>All</span><small>{matching.length}</small></button>
+        <button type="button" aria-pressed={category === ''} onclick={() => chooseCategory('')}><span>{$translate('All')}</span><small>{matching.length}</small></button>
         {#each categoryRail as label (label)}
           <button type="button" aria-pressed={category === label} onclick={() => chooseCategory(label)}><span>{label}</span><small>{counts[label]}</small></button>
         {/each}
@@ -222,7 +223,7 @@
       <div class="inventory-cards" aria-busy={loading}>
         {#if loadError}
           <p role="alert">{loadError}</p><button type="button" onclick={loadItems}>Coba lagi</button>
-        {:else if loading}<p role="status">Memuat inventaris…</p>
+        {:else if loading}<p role="status">{$translate('Memuat inventaris…')}</p>
         {:else}
           {#each groups as group (group.id)}
             <section aria-labelledby={`inventory-project-${group.id}`}>
@@ -236,7 +237,7 @@
                 {/each}
               </ul>
             </section>
-          {:else}<p role="status" class="inbox-empty">No items</p>
+          {:else}<p role="status" class="inbox-empty">{$translate('No items')}</p>
           {/each}
         {/if}
       </div>
@@ -246,15 +247,15 @@
           <header class="inbox-toolbar">
             <h2 id="inventory-detail-title" tabindex="-1" bind:this={detailTitle}>{item.name}</h2>
             <div class="inbox-actions">
-              <button type="button" class="inbox-icon" title="Prev" aria-label="Prev" disabled={index <= 0} onclick={() => openDetail(galleryOrder[index - 1].id)}>‹</button>
-              <button type="button" class="inbox-icon" title="Next" aria-label="Next" disabled={index >= galleryOrder.length - 1} onclick={() => openDetail(galleryOrder[index + 1].id)}>›</button>
-              <button type="button" class="inbox-icon" title="Close" aria-label="Close" onclick={closeDetail}>×</button>
+              <button type="button" class="inbox-icon" title={$translate('Prev')} aria-label={$translate('Prev')} disabled={index <= 0} onclick={() => openDetail(galleryOrder[index - 1].id)}>‹</button>
+              <button type="button" class="inbox-icon" title={$translate('Next')} aria-label={$translate('Next')} disabled={index >= galleryOrder.length - 1} onclick={() => openDetail(galleryOrder[index + 1].id)}>›</button>
+              <button type="button" class="inbox-icon" title={$translate('Close')} aria-label={$translate('Close')} onclick={closeDetail}>×</button>
             </div>
           </header>
           <div class="inbox-detail-body">
             <div class="inbox-actions inventory-detail-actions">
-              <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy} onclick={() => openMutation({ mode: 'form', item })}>Edit</button>
-              <button type="button" aria-haspopup="dialog" disabled={busy} onclick={() => openMutation({ mode: 'delete', item })}>Delete</button>
+              <button type="button" class="inbox-primary" aria-haspopup="dialog" disabled={busy} onclick={() => openMutation({ mode: 'form', item })}>{$translate('Edit')}</button>
+              <button type="button" aria-haspopup="dialog" disabled={busy} onclick={() => openMutation({ mode: 'delete', item })}>{$translate('Delete')}</button>
             </div>
             <dl>
               <div><dt>PIC ID</dt><dd>{item.picId}</dd></div>
@@ -285,7 +286,7 @@
         <label><span id="inventory-filter-photo">Foto</span><select aria-labelledby="inventory-filter-photo" bind:value={filterDraft.photo}><option value="">Semua</option><option value="with">Ada foto</option><option value="without">Tanpa foto</option></select></label>
         <label>Keterangan<input bind:value={filterDraft.description} /></label>
       </div>
-      <footer class="inbox-toolbar"><button type="button" onclick={() => filterDraft = {}}>Clear</button><button type="submit" class="inbox-primary">Done</button></footer>
+      <footer class="inbox-toolbar"><button type="button" onclick={() => filterDraft = {}}>{$translate('Clear')}</button><button type="submit" class="inbox-primary">{$translate('Done')}</button></footer>
     </form>
   </dialog>
 

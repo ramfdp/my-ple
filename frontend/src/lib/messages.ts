@@ -87,7 +87,10 @@ export const messages = {
  "Tahap SIAP": "Ready stages",
  "Tahap BELUM SIAP": "Not-ready stages",
  "Memuat penagihan...": "Loading billing documents...",
- "Edit requirement": "Edit requirements",
+ "Edit requirement": [
+  "Ubah persyaratan",
+  "Edit requirements"
+ ],
  "Diperbarui (WIB)": "Updated (WIB)",
  "Catatan tahap": "Stage notes",
  "Requirement belum dikonfigurasi.": "Requirements have not been configured.",
@@ -538,13 +541,19 @@ export const messages = {
   "Edit Profile"
  ],
  "Edit Tabel Checklist": "Edit Checklist Table",
- "Edit booking": "Edit booking",
+ "Edit booking": [
+  "Ubah booking",
+  "Edit booking"
+ ],
  "Edit employee": [
   "Ubah karyawan",
   "Edit employee"
  ],
  "Edit laporan": "Edit report",
- "Edit link": "Edit link",
+ "Edit link": [
+  "Ubah tautan",
+  "Edit link"
+ ],
  "Edit pekerjaan": "Edit job",
  "Email": "Email",
  "Email sudah digunakan oleh pengguna lain.": "Email is already used by another user.",
@@ -1619,7 +1628,162 @@ export const messages = {
  "Pengajuan Lembur dikembalikan untuk diperbaiki": "Overtime Submission Returned for Correction",
  "{employee} mengajukan lembur periode {period}": "{employee} submitted overtime for {period}",
  "Lembur periode {period} disetujui oleh {reviewer}": "Overtime for {period} was approved by {reviewer}",
- "Lembur periode {period} dikembalikan untuk diperbaiki oleh {reviewer}": "Overtime for {period} was returned for correction by {reviewer}"
+ "Lembur periode {period} dikembalikan untuk diperbaiki oleh {reviewer}": "Overtime for {period} was returned for correction by {reviewer}",
+ "Belum ada dokumen. Tambahkan dokumen melalui Edit Tabel Checklist.": "No documents yet. Add documents via Edit Checklist Table.",
+ "Isi Dokumen": "Document Content",
+ "Hapus dokumen ": "Delete document ",
+ "Tambah subpoint untuk ": "Add subpoint for ",
+ "+ Tambah Subpoint": "+ Add Subpoint",
+ "Person in Charge": [
+  "Penanggung Jawab",
+  "Person in Charge"
+ ],
+ "Manajemen PIC": "PIC Management",
+ "Kelola Person In Charge": [
+  "Kelola Penanggung Jawab",
+  "Manage Person in Charge"
+ ],
+ "PIC Terdaftar": "Assigned PICs",
+ "Hapus PIC": "Remove PIC",
+ "Belum ada PIC yang ditugaskan pada pekerjaan ini.": "No PICs assigned to this job yet.",
+ "Tambah PIC Baru": "Add New PIC",
+ "Pilih": "Select",
+ "Pilih bahasa": "Select language",
+ "aktif": "active",
+ "Employee profile updated successfully.": [
+  "Profil pegawai berhasil diperbarui.",
+  "Employee profile updated successfully."
+ ],
+ "FINANCE": [
+  "KEUANGAN",
+  "FINANCE"
+ ],
+ "Add": [
+  "Tambah",
+  "Add"
+ ],
+ "All": [
+  "Semua",
+  "All"
+ ],
+ "No items": [
+  "Belum ada data",
+  "No items"
+ ],
+ "Prev": [
+  "Sebelumnya",
+  "Prev"
+ ],
+ "Next": [
+  "Berikutnya",
+  "Next"
+ ],
+ "Clear": [
+  "Bersihkan",
+  "Clear"
+ ],
+ "Discard changes": [
+  "Batalkan perubahan",
+  "Discard changes"
+ ],
+ "Reset Dashboard": [
+  "Reset Dasbor",
+  "Reset Dashboard"
+ ],
+ "Search Inventaris Kantor": [
+  "Cari Inventaris Kantor",
+  "Search Office Inventory"
+ ],
+ "Search Jurnal": [
+  "Cari Jurnal",
+  "Search Journal"
+ ],
+ "Search Pengeluaran KAS": [
+  "Cari Pengeluaran KAS",
+  "Search Cash Expenses"
+ ],
+ "Open File (Lampiran)": [
+  "Buka File (Lampiran)",
+  "Open File (Attachment)"
+ ],
+ "Open File (Bukti Transaksi)": [
+  "Buka File (Bukti Transaksi)",
+  "Open File (Transaction Proof)"
+ ],
+ "Inventaris Kantor": "Office Inventory",
+ "Pengeluaran KAS": "Cash Expenses",
+ "Pengajuan KAS": "Cash Requests",
+ "Jurnal": "Journal",
+ "Memuat inventaris…": "Loading inventory…",
+ "Memuat pengeluaran…": "Loading expenses…",
+ "Memuat pengajuan…": "Loading requests…",
+ "Tinjau analisis AI": "Review AI analysis",
+ "AI Daily Job Planner": [
+  "Perencana Kerja Harian AI",
+  "AI Daily Job Planner"
+ ],
+ "Tinjauan analisis pekerjaan": "Task analysis review",
+ "Kembali ke Workspace": "Back to Workspace",
+ "Setujui atau tolak setiap analisis. Rencana harian dibuat setelah semua analisis ditinjau.": "Approve or reject each analysis. A daily plan is created once all analyses are reviewed.",
+ "Memuat analisis…": "Loading analysis…",
+ "Rencana untuk {date}": "Plan for {date}",
+ "Sumber pekerjaan berubah. Analisis ini hanya arsip; tinjauan dinonaktifkan.": "Source tasks changed. This analysis is archived; review is disabled.",
+ "Dokumen atau bukti tidak dapat dibaca. Pekerjaan ini dikecualikan.": "Document or evidence could not be read. This task is excluded.",
+ "Menunggu tinjauan": "Pending review",
+ "oleh": "by",
+ "Tidak ada pekerjaan untuk dianalisis.": "No tasks to analyze.",
+ "Analisis selesai. Lihat rencana pada AI Daily Job Planner.": "Analysis complete. View the plan in AI Daily Job Planner.",
+ "Tidak ada analisis disetujui; tidak ada rencana dibuat.": "No analyses approved; no plan was created.",
+ "Semua analisis ditinjau. Rencana dibuat oleh Worker pada pemeriksaan berikutnya.": "All analyses reviewed. The plan will be generated on the next worker run.",
+ "Belum ada analisis pekerjaan.": "No task analysis yet.",
+ "Rekomendasi pekerjaan harian berdasarkan data Job Tracker.": "Daily task recommendations based on Job Tracker data.",
+ "Usulan kegiatan untuk evaluasi manusia. Bukan penugasan atau persetujuan akhir.": "Suggested activities for human evaluation. Not an assignment or final approval.",
+ "Tanggal rencana": "Plan date",
+ "Rencana terbaru": "Latest plan",
+ "Memuat rencana…": "Loading plan…",
+ "Usang": "Stale",
+ "Simulasi mock": "Mock simulation",
+ "Dihasilkan AI": "AI-generated",
+ "Sumber pekerjaan berubah. Rencana ini hanya arsip; tinjauan baru dinonaktifkan.": "Source tasks changed. This plan is archived; new reviews are disabled.",
+ "Total pekerjaan aktif": "Total active tasks",
+ "Rekomendasi yang dipilih": "Selected recommendations",
+ "Pekerjaan yang ditunda": "Deferred tasks",
+ "Rekomendasi dievaluasi": "Reviewed recommendations",
+ "Rekomendasi": "Recommendations",
+ "Langkah berikutnya": "Next steps",
+ "Detail dan bukti sumber": "Details and source evidence",
+ "versi": "version",
+ "Tenggat": "Due date",
+ "Tidak ada": "None",
+ "Buka pekerjaan asli di Job Tracker": "Open original task in Job Tracker",
+ "Keputusan tinjauan": "Review decision",
+ "Catatan tinjauan": "Review notes",
+ "Simpan tinjauan": "Save review",
+ "Ditinjau": "Reviewed by",
+ "Riwayat tinjauan": "Review history",
+ "Belum ada riwayat.": "No history yet.",
+ "Belum ada rekomendasi untuk rencana ini.": "No recommendations for this plan yet.",
+ "Belum ada rencana yang diterbitkan untuk tanggal ini.": "No plan published for this date yet.",
+ "Riwayat rencana": "Plan history",
+ "Belum ada riwayat rencana.": "No plan history yet.",
+ "Belum Ditinjau": "Pending Review",
+ "Sesuai": "Suitable",
+ "Perlu Penyesuaian": "Needs Revision",
+ "Tidak Direkomendasikan": "Not Recommended",
+ "Lanjutkan pekerjaan": "Continue task",
+ "Tinjau pekerjaan": "Review task",
+ "Tindak lanjuti tenggat": "Address overdue",
+ "Pemeriksaan atau revisi": "QA or revision",
+ "Tinjauan tersimpan.": "Review saved.",
+ "Tinjauan tersimpan, tetapi gagal memuat data terbaru. Muat ulang.": "Review saved, but failed to reload latest data. Please reload.",
+ "Tinjauan tersimpan, tetapi gagal memuat data terbaru. Muat ulang sebelum meninjau lagi.": "Review saved, but failed to reload latest data. Reload before reviewing again.",
+ "Analisis atau pekerjaan berubah. Muat ulang.": "Analysis or task changed. Please reload.",
+ "Tinjauan berubah atau rencana sudah usang. Muat ulang untuk melihat data terbaru.": "Review changed or plan is stale. Reload to see the latest data.",
+ "Akses workspace ditolak.": "Workspace access denied.",
+ "Gagal memuat analisis.": "Failed to load analysis.",
+ "Gagal menyimpan tinjauan.": "Failed to save review.",
+ "Anda tidak berwenang membuka perencana ini.": "You are not authorized to open this planner.",
+ "Gagal memuat perencana.": "Failed to load planner."
 } as const;
 export const errorMessages: Record<string,string> = {
  "ui_c59279e2eaffef39d0375adbddd408fd566d6ec61b4b79bfe7c5edea510e1475": "All employee records from the users table.",

@@ -3,6 +3,7 @@
  import { onMount, tick } from 'svelte';
  import type { FinanceProject } from '$lib/finance-projects';
  import { api, download } from '$lib/api';
+ import { t as translate } from '$lib/i18n';
  import { PUBLIC_CASH_FORM, formatInboxAmount, inboxColumns, matchesCashRequest, type CashRequest, type InboxFilter } from '$lib/cash-requests';
  import { reviewLabels } from '$lib/cash-requests';
  import './inbox.css';
@@ -81,7 +82,7 @@
    <header class="inbox-toolbar">
     <div class="inbox-actions">{#if guest}<GuestBack projectId={activeProject.id} />{:else}<a href="/finance-app/pengajuan-kas">Pengajuan KAS</a>{/if}<span aria-hidden="true">›</span><h1 id="inbox-title">{activeProject.name}</h1></div>
     <div class="inbox-actions">
-     <a class="inbox-primary" href={formPath} target={guest ? '_self' : '_blank'} rel="noopener"><span aria-hidden="true">＋</span> Add</a>
+     <a class="inbox-primary" href={formPath} target={guest ? '_self' : '_blank'} rel="noopener"><span aria-hidden="true">＋</span> {$translate('Add')}</a>
      <button type="button" class="inbox-icon" class:active={filterCount > 0} aria-label="Filter" aria-haspopup="dialog" title="Filter" onclick={openFilter}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg>{#if filterCount}<small>{filterCount}</small>{/if}</button>
      <button type="button" class="inbox-icon" class:active={selecting} aria-label={selecting ? 'Cancel Selection' : 'Select Items'} aria-pressed={selecting} title={selecting ? 'Cancel Selection' : 'Select Items'} onclick={toggleSelection}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d={selecting ? 'm8 8 8 8m0-8-8 8' : 'm8 12 3 3 5-6'}/></svg></button>
     </div>
@@ -100,10 +101,10 @@
         <td>{activeProject.name}{#if !selecting}<button type="button" class="inbox-hit" id={`cash-row-${row.id}`} aria-label={`Lihat detail pengajuan ${row.id}`} aria-expanded={opened === row.id} onclick={() => show(row.id)}></button>{/if}</td>
         <td>{row.month}</td><td>{row.sequence}</td><td>{row.item}</td><td>{formatInboxAmount(row.amount)}</td><td>{row.description || '—'}</td>
         {#if !guest}<td>{reviewLabels[row.status ?? 'pending']}</td><td>{row.decision_note || '—'}</td>{/if}
-        <td class="inbox-control">{#if row.hasAttachment}<button type="button" class="inbox-icon" title="Open File (Lampiran)" aria-label={`Open File (Lampiran) ${row.id}`} onclick={() => attachment(row.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13.5 14 7.5a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8"/></svg></button>{/if}</td>
+        <td class="inbox-control">{#if row.hasAttachment}<button type="button" class="inbox-icon" title={$translate('Open File (Lampiran)')} aria-label={`${$translate('Open File (Lampiran)')} ${row.id}`} onclick={() => attachment(row.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13.5 14 7.5a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8"/></svg></button>{/if}</td>
        </tr>
       {:else}
-       {#if !error}<tr><td class="inbox-empty" colspan={inboxColumns.length + (guest ? 0 : 2) + (selecting ? 2 : 1)}><span role="status">{loading ? 'Memuat pengajuan…' : 'No items'}</span></td></tr>{/if}
+       {#if !error}<tr><td class="inbox-empty" colspan={inboxColumns.length + (guest ? 0 : 2) + (selecting ? 2 : 1)}><span role="status">{$translate(loading ? 'Memuat pengajuan…' : 'No items')}</span></td></tr>{/if}
       {/each}
      </tbody>
     </table>
@@ -113,14 +114,14 @@
    <aside class="inbox-detail" aria-labelledby="inbox-detail-title">
     <header class="inbox-toolbar"><h2 id="inbox-detail-title" tabindex="-1" bind:this={detailTitle}>{detail.picId || 'Detail pengajuan'}</h2>
      <div class="inbox-actions">
-      <button type="button" class="inbox-icon" aria-label="Prev" disabled={index <= 0} onclick={() => opened = filtered[index-1]?.id}>‹</button>
-      <button type="button" class="inbox-icon" aria-label="Next" disabled={index >= filtered.length-1} onclick={() => opened = filtered[index+1]?.id}>›</button>
-      <button type="button" class="inbox-icon" aria-label="Close" onclick={close}>×</button>
+      <button type="button" class="inbox-icon" aria-label={$translate('Prev')} disabled={index <= 0} onclick={() => opened = filtered[index-1]?.id}>‹</button>
+      <button type="button" class="inbox-icon" aria-label={$translate('Next')} disabled={index >= filtered.length-1} onclick={() => opened = filtered[index+1]?.id}>›</button>
+      <button type="button" class="inbox-icon" aria-label={$translate('Close')} onclick={close}>×</button>
      </div>
     </header>
     <div class="inbox-detail-body">
      <dl>{#if guest || (detail.status ?? 'pending') !== 'pending'}{#each detailFields(detail) as [label,value] (label)}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}{/if}
-      <div><dt>Lampiran</dt><dd>{#if detail.hasAttachment}<button type="button" onclick={() => detail && attachment(detail.id)}>Open File (Lampiran)</button>{:else}—{/if}</dd></div>
+      <div><dt>Lampiran</dt><dd>{#if detail.hasAttachment}<button type="button" onclick={() => detail && attachment(detail.id)}>{$translate('Open File (Lampiran)')}</button>{:else}—{/if}</dd></div>
      </dl>
      <p>PIC ID diisi sendiri oleh pengaju dan belum diverifikasi.</p>
      {#if !guest}
@@ -145,7 +146,7 @@
      </label>
     {/each}
    </div>
-   <footer class="inbox-toolbar"><button type="button" onclick={() => draft = {}}>Clear</button><button class="inbox-primary" type="submit">Done</button></footer>
+   <footer class="inbox-toolbar"><button type="button" onclick={() => draft = {}}>{$translate('Clear')}</button><button class="inbox-primary" type="submit">{$translate('Done')}</button></footer>
   </form>
  </dialog>
 </main>
