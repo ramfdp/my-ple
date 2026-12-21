@@ -161,9 +161,9 @@ func (db *Database) CreateSession(ctx context.Context, userID, tokenHash string,
 func (db *Database) FindSessionUser(ctx context.Context, tokenHash string) (model.Claims, time.Time, error) {
 	var claims model.Claims
 	var expires time.Time
-	err := db.Conn.QueryRowContext(ctx, `UPDATE sessions s SET last_activity_at=NOW() FROM users u JOIN roles r ON u.role_id=r.id
-        WHERE s.token_hash=$1 AND s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.is_active
-        RETURNING s.id,u.id,u.name,u.email,u.username,u.role_id,r.name,s.expires_at`, tokenHash).
+	err := db.Conn.QueryRowContext(ctx, `SELECT s.id,u.id,u.name,u.email,u.username,u.role_id,r.name,s.expires_at
+        FROM sessions s JOIN users u ON u.id=s.user_id JOIN roles r ON u.role_id=r.id
+        WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.is_active`, tokenHash).
 		Scan(&claims.SessionID, &claims.ID, &claims.Name, &claims.Email, &claims.Username, &claims.RoleID, &claims.RoleName, &expires)
 	claims.ExpiresAt = expires.UnixMilli()
 	return claims, expires, err

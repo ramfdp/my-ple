@@ -42,7 +42,7 @@ export function startNotifications() {
 	if (!current) return () => {};
 	if (seenUser !== current.user.id) { seen.clear(); seenUser = current.user.id; }
  const sound = notificationSound();
- let stopped = false, hydrated = false;
+ let stopped = false, hydrated = false, connectedOnce = false;
 	let socket: WebSocket | undefined;
 	let retry = 1000;
 	let timer: ReturnType<typeof setTimeout>;
@@ -68,7 +68,7 @@ export function startNotifications() {
 		const url = new URL(`${apiUrl}/ws/notifications`, window.location.origin);
 		url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 		socket = new WebSocket(url);
-		socket.onopen = () => { retry = 1000; window.dispatchEvent(new Event('realtime.resync')); };
+		socket.onopen = () => { retry = 1000; if (connectedOnce) window.dispatchEvent(new Event('realtime.resync')); connectedOnce = true; };
 		socket.onmessage = ({ data }) => {
    if (stopped) return;
 			try {

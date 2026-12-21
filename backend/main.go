@@ -429,6 +429,9 @@ func main() {
 		if err != nil {
 			panic(err)
 		}
+		conn.SetMaxOpenConns(25)
+		conn.SetMaxIdleConns(10)
+		conn.SetConnMaxLifetime(30 * time.Minute)
 		if err := conn.Ping(); err != nil {
 			panic(err)
 		}
