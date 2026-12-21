@@ -97,4 +97,4 @@ export async function download(path: string, fallbackName = 'Weekly_Report.pdf')
 	try { link.click(); } finally { URL.revokeObjectURL(url); }
 }
 
-export const assetUrl = (path: string) => path.startsWith('/uploads/') ? `${apiUrl}${path}` : path;
+export const assetUrl = (path: string) => path.startsWith('/uploads/') || path.startsWith('/finance/projects/') ? `${apiUrl}${path}` : path;

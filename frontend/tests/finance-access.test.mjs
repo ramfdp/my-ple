@@ -35,8 +35,8 @@ const get = (path, token) => fetch(`${base}${path}`, {
 for (const token of ['finance', 'lokal', 'admin']) test(`${token} dapat membuka route`, async () => {
   const response = await get('/finance-app', token);
   assert.equal(response.status, 200);
-  // Root layout hides child markup on SSR until the browser hydrates its session.
-  assert.match(await response.text(), /Memeriksa sesi/);
+  // Root layout resolves the session on SSR and renders the authenticated shell directly.
+  assert.match(await response.text(), /class="feature-shell\b/);
 });
 for (const token of ['hr', 'management']) test(`${token} ditolak meski header mengaku Finance`, async () => {
   const response = await get('/finance-app', token);

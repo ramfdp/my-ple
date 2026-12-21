@@ -25,7 +25,7 @@ type FinanceProject struct {
 }
 
 func (db *Database) ListFinanceProjects(ctx context.Context) ([]FinanceProject, error) {
-	rows, err := db.Conn.QueryContext(ctx, `SELECT id,name,image,code FROM finance_projects ORDER BY id DESC`)
+	rows, err := db.Conn.QueryContext(ctx, `SELECT id,name,CASE WHEN image='' THEN '' ELSE '/finance/projects/'||id||'/image?v='||md5(image) END,code FROM finance_projects ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +39,11 @@ func (db *Database) ListFinanceProjects(ctx context.Context) ([]FinanceProject, 
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+func (db *Database) FinanceProjectImage(ctx context.Context, id int64) (string, error) {
+	var image string
+	err := db.Conn.QueryRowContext(ctx, `SELECT image FROM finance_projects WHERE id=$1 AND image<>''`, id).Scan(&image)
+	return image, err
 }
 func (db *Database) CreateFinanceProject(ctx context.Context, name, image, code string) (FinanceProject, error) {
 	p := FinanceProject{Name: name, Image: image, Code: code}

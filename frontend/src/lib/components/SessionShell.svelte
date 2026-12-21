@@ -10,10 +10,10 @@
 	import { startNotifications } from '$lib/notifications';
 	import { restoreDesktopPush } from '$lib/desktop-push';
 
-	let { children } = $props();
+	let { children, initialUser = null, sessionChecked = false }: { children: import('svelte').Snippet; initialUser?: User | null; sessionChecked?: boolean } = $props();
 	let mobileNavigationOpen = $state(false);
 	let showSidebar = $derived(page.url.pathname !== '/');
-	let initializing = $state(true);
+	let clientChecked = $state(false);
 	let pathname = $derived(page.url.pathname.replace(/\/$/, '') || '/');
 	let financeSubpage = $derived(pathname.startsWith('/finance-app/'));
 	let content = $state<HTMLDivElement>();
@@ -28,14 +28,21 @@
 		const animation = content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
 		return () => animation.cancel();
 	});
-	let auth = $derived(initializing ? 'loading' : $currentUser ? 'authenticated' : 'unauthenticated');
-	let desktopUser = $derived($currentUser?.id);
+	let effectiveUser = $derived(clientChecked ? $currentUser : ($currentUser ?? initialUser));
+	let auth = $derived(!(sessionChecked || clientChecked) ? 'loading' : effectiveUser ? 'authenticated' : 'unauthenticated');
+	let desktopUser = $derived(effectiveUser?.id);
 	$effect(() => { if (desktopUser) void restoreDesktopPush(desktopUser); });
 	onMount(() => {
         const controller = new AbortController();
         void (async () => {
  restoreLanguage();
 		localStorage.removeItem('session');
+		if (sessionChecked) {
+			setAuthenticated(initialUser);
+			clientChecked = true;
+			if (initialUser && page.url.pathname === '/') await goto('/dashboard');
+			return;
+		}
 		try {
 			const { user } = await api<{ user: User }>('/auth/me', {signal: controller.signal});
             if (controller.signal.aborted) return;
@@ -46,7 +53,7 @@
 			setAuthenticated(null);
 			
 		} finally {
-			if (!controller.signal.aborted) initializing = false;
+			if (!controller.signal.aborted) clientChecked = true;
 		}
         })();
         return () => controller.abort();

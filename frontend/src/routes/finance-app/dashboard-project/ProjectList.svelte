@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { api, APIError } from '$lib/api';
+  import { api, assetUrl, APIError } from '$lib/api';
 
   import { filterProjects, projectLabel, projectPayload, validProjectCode, imageError, readImage, type FinanceProject, type ImageFilter } from '$lib/finance-projects';
   import './projects.css';
@@ -116,7 +116,7 @@
     {#each matches as project (project.id)}
       <li>
         <a class="project-card" href={`${projectBase}/${project.id}`}>
-          <div class="project-cover">{#if project.image}<img src={project.image} alt="" />{:else}<span aria-hidden="true">{project.name.slice(0,1)}</span>{/if}</div>
+          <div class="project-cover">{#if project.image}<img src={assetUrl(project.image)} alt="" />{:else}<span aria-hidden="true">{project.name.slice(0,1)}</span>{/if}</div>
           <strong>{projectLabel(project)}</strong>
         </a>
         {#if manageProjects}
@@ -157,7 +157,7 @@
       {:else}
         <label>Kode Proyek (opsional)<input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="504" title="Gunakan hanya angka (0–9)" bind:value={code} disabled={saving} /></label>
         <label>Nama proyek<input required bind:value={name} disabled={saving} /></label>
-        {#if selected?.image}<img class="project-current-image" src={selected.image} alt="Gambar proyek saat ini" />{/if}
+        {#if selected?.image}<img class="project-current-image" src={assetUrl(selected.image)} alt="Gambar proyek saat ini" />{/if}
         <label>{selected ? 'Ganti gambar proyek (opsional)' : 'Gambar proyek (opsional)'}<input type="file" accept="image/png,image/jpeg,image/webp" bind:files disabled={saving} /></label>
         <small>PNG, JPEG, atau WebP · Maksimal 256 KiB</small>
       {/if}

@@ -82,19 +82,18 @@ func (c *BillingDocumentsController) ServeHTTP(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
+	if id > 0 {
+		stage, err := c.DB.BillingStage(r.Context(), id)
+		if err != nil {
+			fail(err)
+			return
+		}
+		WriteJSON(w, 200, map[string]any{"stage": stage})
+		return
+	}
 	stages, err := c.DB.BillingStages(r.Context())
 	if err != nil {
 		fail(err)
-		return
-	}
-	if id > 0 {
-		for _, s := range stages {
-			if s.ID == id {
-				WriteJSON(w, 200, map[string]any{"stage": s})
-				return
-			}
-		}
-		fail(sql.ErrNoRows)
 		return
 	}
 	jobs, err := c.DB.ListJobs(r.Context(), nil, nil, nil, nil)

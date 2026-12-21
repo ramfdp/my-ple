@@ -55,6 +55,7 @@ func validProjectImage(s string) bool {
 
 type financeProjectStore interface {
 	ListFinanceProjects(context.Context) ([]db.FinanceProject, error)
+	FinanceProjectImage(context.Context, int64) (string, error)
 	CreateFinanceProject(context.Context, string, string, string) (db.FinanceProject, error)
 	GetFinanceProject(context.Context, int64) (db.FinanceProject, error)
 	UpdateFinanceProject(context.Context, int64, string, *string, *string) (db.FinanceProject, error)
@@ -151,7 +152,36 @@ func FinanceProjects(store financeProjectStore, w http.ResponseWriter, r *http.R
 		p, err = store.CreateFinanceProject(r.Context(), name, *image, *code)
 		status = 201
 	case r.URL.Path != path && (r.Method == http.MethodGet || r.Method == http.MethodPatch || r.Method == http.MethodDelete):
-		id, e := strconv.ParseUint(strings.TrimPrefix(r.URL.Path, path+"/"), 10, 31)
+		rest := strings.TrimPrefix(r.URL.Path, path+"/")
+		if idPart, isImage := strings.CutSuffix(rest, "/image"); isImage && r.Method == http.MethodGet {
+			id, e := strconv.ParseUint(idPart, 10, 31)
+			if e != nil || id == 0 {
+				fail(400, "ID proyek tidak valid.")
+				return
+			}
+			uri, e := store.FinanceProjectImage(r.Context(), int64(id))
+			if errors.Is(e, sql.ErrNoRows) {
+				fail(404, "Gambar proyek tidak ditemukan.")
+				return
+			}
+			if e != nil {
+				fail(500, "Gagal memuat gambar proyek.")
+				return
+			}
+			prefix, encoded, ok := strings.Cut(uri, ",")
+			mimeType := strings.TrimSuffix(strings.TrimPrefix(prefix, "data:"), ";base64")
+			raw, decErr := base64.StdEncoding.DecodeString(encoded)
+			if !ok || decErr != nil || (mimeType != "image/jpeg" && mimeType != "image/png" && mimeType != "image/webp") {
+				fail(500, "Gagal memuat gambar proyek.")
+				return
+			}
+			w.Header().Set("Content-Type", mimeType)
+			w.Header().Set("Cache-Control", "private, max-age=3600")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Write(raw)
+			return
+		}
+		id, e := strconv.ParseUint(rest, 10, 31)
 		if e != nil || id == 0 {
 			fail(400, "ID proyek tidak valid.")
 			return

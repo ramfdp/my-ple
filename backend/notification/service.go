@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"sync/atomic"
 
 	"my-ple-backend/db"
 	"my-ple-backend/email"
@@ -10,8 +11,9 @@ import (
 )
 
 type Service struct {
-	DB  *db.Database
-	Hub *realtime.Hub
+	DB             *db.Database
+	Hub            *realtime.Hub
+	relayConnected atomic.Bool
 }
 
 func (s *Service) CreateZoomBooking(ctx context.Context, userID string, input model.ZoomBookingInput) (model.ZoomBooking, error) {

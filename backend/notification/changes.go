@@ -27,12 +27,14 @@ func (s *Service) Changed(ctx context.Context, event string, workspace int, id s
 	}
 	change := Change{event, workspace, id, revision}
 	payload, _ := json.Marshal(change)
-	if _, err := s.DB.Conn.ExecContext(ctx, `SELECT pg_notify('my_ple_changes',$1)`, string(payload)); err != nil {
+	_, err := s.DB.Conn.ExecContext(ctx, `SELECT pg_notify('my_ple_changes',$1)`, string(payload))
+	if err != nil {
 		log.Print("realtime category=publish_failed")
 	}
-	// Deliver locally too, including deployments without the relay. Duplicate
-	// invalidations are coalesced by clients and never apply payloads over drafts.
-	s.deliverChange(ctx, change)
+	// Deliver locally only when the LISTEN relay is not active or publish failed.
+	if err != nil || !s.relayConnected.Load() {
+		s.deliverChange(ctx, change)
+	}
 }
 
 func (s *Service) deliverChange(ctx context.Context, c Change) {
@@ -97,6 +99,7 @@ func (s *Service) Relay(ctx context.Context, databaseURL string) {
 				_, err = conn.Exec(ctx, `LISTEN my_ple_revoked`)
 			}
 			if err == nil {
+				s.relayConnected.Store(true)
 				s.Hub.RecheckSessions(ctx, s.DB)
 				retry = time.Second
 			}
@@ -114,6 +117,7 @@ func (s *Service) Relay(ctx context.Context, databaseURL string) {
 					}
 				}
 			}
+			s.relayConnected.Store(false)
 			closeCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 			_ = conn.Close(closeCtx)
 			cancel()

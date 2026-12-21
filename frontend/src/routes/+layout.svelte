@@ -7,11 +7,11 @@ import '$lib/styles/login.css';
 import '$lib/styles/dashboard.css';
 import '$lib/styles/weekly-progress.css';
 import '$lib/styles/booking-zoom.css';
-  let { children } = $props();
+  let { children, data } = $props();
 </script>
 <svelte:head><link rel="icon" type="image/webp" href="/harmoni%20insan%20phooto.webp" /></svelte:head>
 {#if page.url.pathname === PUBLIC_CASH_FORM || /^\/tamu\/proyek\/[^/]+(?:\/(?:masuk|dashboard-project|jurnal|inventaris-kantor|pengeluaran-kas|pengajuan-kas(?:\/baru)?))?\/?$/.test(page.url.pathname)}
   {@render children()}
 {:else}
-  <SessionShell>{@render children()}</SessionShell>
+  <SessionShell initialUser={data.initialUser} sessionChecked={data.sessionChecked}>{@render children()}</SessionShell>
 {/if}

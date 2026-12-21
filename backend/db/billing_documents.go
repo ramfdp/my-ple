@@ -7,6 +7,21 @@ import (
 )
 
 func (db *Database) BillingStages(ctx context.Context) ([]model.BillingStage, error) {
+	return db.billingStages(ctx, 0)
+}
+
+func (db *Database) BillingStage(ctx context.Context, id int) (model.BillingStage, error) {
+	stages, err := db.billingStages(ctx, id)
+	if err != nil {
+		return model.BillingStage{}, err
+	}
+	if len(stages) == 0 {
+		return model.BillingStage{}, sql.ErrNoRows
+	}
+	return stages[0], nil
+}
+
+func (db *Database) billingStages(ctx context.Context, stageID int) ([]model.BillingStage, error) {
 	tx, err := db.Conn.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return nil, err
@@ -14,7 +29,8 @@ func (db *Database) BillingStages(ctx context.Context) ([]model.BillingStage, er
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `SELECT d.stage_id,d.milestone_id,d.id,d.name,d.status,d.updated_at
         FROM billing_documents d LEFT JOIN billing_milestones m ON m.id=d.milestone_id
-        WHERE d.archived_at IS NULL AND m.archived_at IS NULL ORDER BY d.sort_order,d.id`)
+        WHERE d.archived_at IS NULL AND m.archived_at IS NULL
+        AND ($1=0 OR d.stage_id=$1 OR m.stage_id=$1) ORDER BY d.sort_order,d.id`, stageID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +56,7 @@ func (db *Database) BillingStages(ctx context.Context) ([]model.BillingStage, er
 	}
 
 	rows, err = tx.QueryContext(ctx, `SELECT stage_id,id,name,notes,updated_at FROM billing_milestones
-        WHERE archived_at IS NULL ORDER BY stage_id,sort_order,id`)
+        WHERE archived_at IS NULL AND ($1=0 OR stage_id=$1) ORDER BY stage_id,sort_order,id`, stageID)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +78,7 @@ func (db *Database) BillingStages(ctx context.Context) ([]model.BillingStage, er
 		return nil, err
 	}
 
-	rows, err = tx.QueryContext(ctx, `SELECT id,job_id,name,period_label,notes,version,updated_at FROM billing_stages ORDER BY job_id,sort_order,id`)
+	rows, err = tx.QueryContext(ctx, `SELECT id,job_id,name,period_label,notes,version,updated_at FROM billing_stages WHERE ($1=0 OR id=$1) ORDER BY job_id,sort_order,id`, stageID)
 	if err != nil {
 		return nil, err
 	}
