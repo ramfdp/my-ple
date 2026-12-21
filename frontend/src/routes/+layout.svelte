@@ -3,10 +3,6 @@
   import SessionShell from '$lib/components/SessionShell.svelte';
   import { PUBLIC_CASH_FORM } from '$lib/cash-requests';
   import '$lib/styles/base.css';
-import '$lib/styles/login.css';
-import '$lib/styles/dashboard.css';
-import '$lib/styles/weekly-progress.css';
-import '$lib/styles/booking-zoom.css';
   let { children, data } = $props();
 </script>
 <svelte:head><link rel="icon" type="image/webp" href="/harmoni%20insan%20phooto.webp" /></svelte:head>

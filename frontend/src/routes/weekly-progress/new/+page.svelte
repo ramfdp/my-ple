@@ -7,6 +7,7 @@
 	import { api, type Job, type Report, type ReportInput, type ReportingPeriod } from '$lib/api';
 	import { goBack } from '$lib/navigation';
 	import { capitalizeReportDescription } from '$lib/utils/report-table';
+	import '$lib/styles/weekly-progress.css';
 
 	let division=$state('Project Engineer'), selected=$state<Job|null>(null), jobsBusy=$state(true), description=$state(''), error=$state(''), submitting=$state(false);
 	let mounted = $state(false), readOnly = $state(true), checking = $state(true);

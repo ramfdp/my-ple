@@ -2,6 +2,7 @@
 	import { t as translate } from '$lib/i18n';
 	import { goto } from '$app/navigation';
 	import { api, setAuthenticated, type User } from '$lib/api';
+	import '$lib/styles/login.css';
 	let error = $state('');
 	let submitting = $state(false);
 	async function login(event: SubmitEvent) {

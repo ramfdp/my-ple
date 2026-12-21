@@ -194,7 +194,8 @@ func serveCashRequests(database *db.Database, w http.ResponseWriter, r *http.Req
 	path := base
 	if r.URL.Path == path {
 		projectID, valid := scopedProjectFilter(r, scope)
-		if !valid {
+		limit, offset, pageOK := parsePageParams(r)
+		if !valid || !pageOK {
 			cashError(w, http.StatusBadRequest)
 			return
 		}
@@ -202,7 +203,7 @@ func serveCashRequests(database *db.Database, w http.ResponseWriter, r *http.Req
 		if scope != 0 || r.URL.Query().Has("projectId") {
 			filter = &projectID
 		}
-		rows, err := database.ListCashRequests(r.Context(), filter)
+		rows, err := database.ListCashRequests(r.Context(), filter, limit, offset)
 		if err != nil {
 			cashError(w, 500)
 			return

@@ -60,8 +60,8 @@ func scanJournalEntry(row interface{ Scan(...any) error }) (JournalEntry, error)
 	return e, err
 }
 
-func (db *Database) ListFinanceJournal(ctx context.Context, projectID int64) ([]JournalEntry, error) {
-	rows, err := db.Conn.QueryContext(ctx, `SELECT `+journalColumns+` FROM finance_journal`+journalProjectJoin+` WHERE ($1::integer=0 OR j.project_id=$1) ORDER BY j.entry_date DESC, j.id DESC`, projectID)
+func (db *Database) ListFinanceJournal(ctx context.Context, projectID int64, limit, offset int) ([]JournalEntry, error) {
+	rows, err := db.Conn.QueryContext(ctx, `SELECT `+journalColumns+` FROM finance_journal`+journalProjectJoin+` WHERE ($1::integer=0 OR j.project_id=$1) ORDER BY j.entry_date DESC, j.id DESC LIMIT NULLIF($2, 0) OFFSET $3`, projectID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

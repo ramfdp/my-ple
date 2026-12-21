@@ -6,6 +6,7 @@
 	import { api, currentUser, download, type WeeklyArchive, type WeeklyRoleGroup } from '$lib/api';
 	import { goBack } from '$lib/navigation';
 	import { groupReports } from '$lib/utils/report-table';
+	import '$lib/styles/weekly-progress.css';
 	let groups = $state<WeeklyRoleGroup[]>([]);
 	const tableRows = $derived(groupReports(groups));
 	let division = $state(''), date = $state(''), page = $state(1);

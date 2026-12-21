@@ -8,6 +8,7 @@
 	import WeeklyZoomCalendar from '$lib/components/WeeklyZoomCalendar.svelte';
 	import ZoomBookingForm from '$lib/components/ZoomBookingForm.svelte';
 	import ZoomInformationPanel from '$lib/components/ZoomInformationPanel.svelte';
+	import '$lib/styles/booking-zoom.css';
 	import ZoomResourceForm from '$lib/components/ZoomResourceForm.svelte';
 	import { addDays, bookingStatus, canEditZoomResources } from '$lib/utils/booking-calendar';
 

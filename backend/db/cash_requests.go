@@ -40,10 +40,10 @@ func (db *Database) CreateCashRequest(ctx context.Context, c CashRequest, data [
 	_, err := db.Conn.ExecContext(ctx, `INSERT INTO cash_requests(pic_id,requested_date,sequence,item,description,amount,attachment,attachment_type,project_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, c.PICID, c.Date, c.Sequence, c.Item, c.Description, c.Amount, data, typ, c.ProjectID)
 	return err
 }
-func (db *Database) ListCashRequests(ctx context.Context, projectID *int64) ([]CashRequest, error) {
+func (db *Database) ListCashRequests(ctx context.Context, projectID *int64, limit, offset int) ([]CashRequest, error) {
 	rows, err := db.Conn.QueryContext(ctx, `SELECT id,pic_id,requested_date,sequence,item,description,amount::text,attachment IS NOT NULL,project_id,status,decision_note,revision
 		FROM cash_requests WHERE ($1::integer IS NULL OR project_id = $1)
-		ORDER BY id DESC`, projectID)
+		ORDER BY id DESC LIMIT NULLIF($2, 0) OFFSET $3`, projectID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

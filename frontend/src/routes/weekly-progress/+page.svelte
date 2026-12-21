@@ -8,6 +8,7 @@
 	import {subscribeChanges} from '$lib/realtime';
 	import JobPicker from '$lib/components/JobPicker.svelte';
 	import type { Job } from '$lib/api';
+	import '$lib/styles/weekly-progress.css';
 	import { capitalizeReportDescription, groupReports } from '$lib/utils/report-table';
 
 	const allDivisions = ['Project Engineer', 'AI Dev', 'Keuangan', 'Business Development', 'HR', 'PMO'];

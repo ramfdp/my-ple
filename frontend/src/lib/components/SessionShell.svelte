@@ -9,6 +9,7 @@
 	import Sidebar from '$lib/components/Sidebar.svelte';
 	import { startNotifications } from '$lib/notifications';
 	import { restoreDesktopPush } from '$lib/desktop-push';
+	import '$lib/styles/dashboard.css';
 
 	let { children, initialUser = null, sessionChecked = false }: { children: import('svelte').Snippet; initialUser?: User | null; sessionChecked?: boolean } = $props();
 	let mobileNavigationOpen = $state(false);
@@ -16,18 +17,11 @@
 	let clientChecked = $state(false);
 	let pathname = $derived(page.url.pathname.replace(/\/$/, '') || '/');
 	let financeSubpage = $derived(pathname.startsWith('/finance-app/'));
-	let content = $state<HTMLDivElement>();
 	// These routes already render their own dashboard link, including workspace details.
 	let hasPageBack = $derived(
 		['/booking-zoom', '/weekly-progress', '/weekly-progress/new', '/weekly-progress/history', '/workspace'].includes(pathname)
 		|| /^\/workspace\/[^/]+$/.test(pathname)
 	);
-	$effect(() => {
-		pathname;
-		if (!content || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		const animation = content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
-		return () => animation.cancel();
-	});
 	let effectiveUser = $derived(clientChecked ? $currentUser : ($currentUser ?? initialUser));
 	let auth = $derived(!(sessionChecked || clientChecked) ? 'loading' : effectiveUser ? 'authenticated' : 'unauthenticated');
 	let desktopUser = $derived(effectiveUser?.id);
@@ -72,7 +66,7 @@
 {:else if showSidebar && auth === 'authenticated'}
 	<div class="feature-shell">
 		<Sidebar bind:mobileOpen={mobileNavigationOpen} />
-		<div class="feature-content" bind:this={content} inert={mobileNavigationOpen}>
+		<div class="feature-content" inert={mobileNavigationOpen}>
 			{#if pathname !== '/dashboard' && !hasPageBack}
 				<nav class="page-back"><a class="back-link" href={financeSubpage ? '/finance-app' : '/dashboard'} onclick={financeSubpage ? undefined : goBack}>← {$translate('Kembali')}</a></nav>
 			{/if}
@@ -80,7 +74,7 @@
 		</div>
 	</div>
 {:else if !showSidebar}
-	<div class="login-content-frame" bind:this={content}>{@render children()}</div>
+	<div class="login-content-frame">{@render children()}</div>
 {/if}
 
 <style>

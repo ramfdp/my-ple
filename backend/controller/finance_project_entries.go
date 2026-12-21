@@ -154,11 +154,12 @@ func serveCashExpenses(database *db.Database, w http.ResponseWriter, r *http.Req
 		return
 	}
 	projectID, valid := scopedProjectFilter(r, scope)
-	if !valid {
-		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Nama Project tidak valid."})
+	limit, offset, pageOK := parsePageParams(r)
+	if !valid || !pageOK {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Parameter filter tidak valid."})
 		return
 	}
-	rows, err := database.ListFinanceCashExpenses(r.Context(), projectID)
+	rows, err := database.ListFinanceCashExpenses(r.Context(), projectID, limit, offset)
 	if err != nil {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal memproses transaksi."})
 		return

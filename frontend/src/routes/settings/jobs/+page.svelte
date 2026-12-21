@@ -4,6 +4,7 @@
  import { onMount } from 'svelte';
  import {subscribeChanges} from '$lib/realtime';
  import { api, currentUser, type Job, type JobMasters } from '$lib/api';
+ import '$lib/styles/weekly-progress.css';
  let allowed=$derived(!!$currentUser);
  let masters=$state<JobMasters>({divisions:[],roles:[],categories:[]});
  let divisionId=$state(0),roleId=$state<number|null>(null),categoryId=$state<number|null>(null);

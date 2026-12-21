@@ -108,11 +108,12 @@ func serveJournal(database *db.Database, w http.ResponseWriter, r *http.Request,
 	case http.MethodGet:
 		var entries []db.JournalEntry
 		projectID, valid := scopedProjectFilter(r, scope)
-		if !valid {
-			fail(http.StatusBadRequest, "Nama Project tidak valid.")
+		limit, offset, pageOK := parsePageParams(r)
+		if !valid || !pageOK {
+			fail(http.StatusBadRequest, "Parameter filter tidak valid.")
 			return
 		}
-		entries, err = database.ListFinanceJournal(ctx, projectID)
+		entries, err = database.ListFinanceJournal(ctx, projectID, limit, offset)
 		if err == nil {
 			WriteJSON(w, http.StatusOK, map[string]any{"entries": entries})
 			return

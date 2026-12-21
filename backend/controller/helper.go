@@ -24,6 +24,25 @@ func parseIfMatch(r *http.Request, bitSize int) (int64, int) {
 	return rev, 0
 }
 
+func parsePageParams(r *http.Request) (limit, offset int, ok bool) {
+	q := r.URL.Query()
+	if raw := q.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 1000 {
+			return 0, 0, false
+		}
+		limit = v
+	}
+	if raw := q.Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 || v > 1_000_000 {
+			return 0, 0, false
+		}
+		offset = v
+	}
+	return limit, offset, true
+}
+
 func DecodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 16_384)
 	if err := json.NewDecoder(r.Body).Decode(target); err != nil {

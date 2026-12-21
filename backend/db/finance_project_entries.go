@@ -54,13 +54,13 @@ type FinanceCashExpense struct {
 	AttachmentType string `json:"-"`
 }
 
-func (db *Database) ListFinanceCashExpenses(ctx context.Context, projectID int64) ([]FinanceCashExpense, error) {
+func (db *Database) ListFinanceCashExpenses(ctx context.Context, projectID int64, limit, offset int) ([]FinanceCashExpense, error) {
 	rows, err := db.Conn.QueryContext(ctx, `SELECT e.id, e.kind, e.pic_id, to_char(e.entry_date, 'YYYY-MM-DD'),
 		e.sequence, e.item, e.description, e.amount::text, e.attachment IS NOT NULL, e.revision,
 		p.id, p.name, COALESCE(e.attachment_type, '')
 		FROM finance_project_entries e JOIN finance_projects p ON p.id=e.project_id
 		WHERE e.kind IN ('in', 'out') AND ($1::integer=0 OR e.project_id=$1)
-		ORDER BY e.entry_date DESC, e.sequence DESC, e.id DESC`, projectID)
+		ORDER BY e.entry_date DESC, e.sequence DESC, e.id DESC LIMIT NULLIF($2, 0) OFFSET $3`, projectID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
