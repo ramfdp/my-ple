@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, prod]
+    runs-on: self-hosted
     env:
       PROD_PROJECT_DIR: ${{ vars.PROD_PROJECT_DIR || '/opt/my-ple' }}
       COMPOSE_ENV_FILE: ${{ vars.PROD_COMPOSE_ENV_FILE || '.env.production' }}
