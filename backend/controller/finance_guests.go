@@ -152,7 +152,6 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 		}
 	}
 	handle("POST "+admin, true, issue(true))
-	handle("POST "+guest+"/request-link", false, issue(false))
 	cookieName := func(p int64) string { return fmt.Sprintf("myhis_guest_%d", p) }
 	cookie := func(w http.ResponseWriter, p int64, value string, age int) {
 		http.SetCookie(w, &http.Cookie{Name: cookieName(p), Value: value, MaxAge: age, Path: "/", HttpOnly: true, Secure: secure || strings.HasPrefix(origin, "https://"), SameSite: http.SameSiteLaxMode})
@@ -162,6 +161,10 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			Token string `json:"token"`
 		}
 		if !DecodeStrictJSON(w, r, &in) {
+			return
+		}
+		if !validGuestToken(in.Token) {
+			fail(w, 404, "Halaman tidak ditemukan.")
 			return
 		}
 		session, hash, err := middleware.NewSessionToken()
@@ -175,10 +178,10 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			return
 		}
 		if !ok {
-			fail(w, 401, "Tautan tidak berlaku.")
+			fail(w, 404, "Halaman tidak ditemukan.")
 			return
 		}
-		// Browsers may cap cookie retention. The emailed link can restore access.
+		// Browsers may cap cookie retention.
 		cookie(w, p, session, 0)
 		guestsChanged(r.Context(), p)
 		w.WriteHeader(204)
@@ -255,6 +258,19 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 	handle(guest+"/{feature}", false, dashboard)
 	handle(guest+"/{feature}/{entryPath...}", false, dashboard)
 	return mux
+}
+
+func validGuestToken(token string) bool {
+	if len(token) < 8 || len(token) > 128 {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		c := token[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func scopedProjectFilter(r *http.Request, scope int64) (int64, bool) {

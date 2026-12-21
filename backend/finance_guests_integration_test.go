@@ -75,7 +75,7 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		return call(app, "POST", path+"/accept", fmt.Sprintf(`{"token":%q}`, token), nil, want)
 	}
 	call(app, "POST", admin, body, nil, 401)
-	call(routes, "POST", guest+"/request-link", body, nil, 204)
+	call(routes, "POST", guest+"/request-link", body, nil, 404)
 	if deliveries != 0 {
 		t.Fatal("uninvited email received link")
 	}
@@ -111,7 +111,8 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		accept(legacy, "legacy-link", 204)
 		call(app, "DELETE", legacyAdmin, `{"email":"legacy@example.org"}`, staff, 204)
 		call(app, "GET", legacy, "", oldCookie, 401)
-		accept(legacy, "legacy-link", 401)
+		accept(legacy, "legacy-link", 404)
+		accept(legacy, "<script>alert(1)</script>", 404)
 	})
 	call(routes, "POST", admin, body, staff, 400)
 	for _, bad := range []string{`"12a"`, `12`, `" 12"`, `null`, `""`, `"１２"`} {
@@ -123,16 +124,8 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 	call(routes, "POST", admin, invite, staff, 200)
 	firstLink := lastToken
 	call(routes, "POST", admin, invite, staff, 200)
-	if _, err := conn.Exec("UPDATE finance_project_guests SET last_sent=now()-interval '2 minutes' WHERE project_id=$1", id); err != nil {
-		t.Fatal(err)
-	}
-	before := deliveries
-	call(routes, "POST", guest+"/request-link", body, nil, 204)
-	call(routes, "POST", guest+"/request-link", body, nil, 204)
-	if deliveries != before+1 {
-		t.Fatal("renewal or cooldown failed")
-	}
-	accept(guestB, lastToken, 401)
+	call(routes, "POST", guest+"/request-link", body, nil, 404)
+	accept(guestB, lastToken, 404)
 	results := make(chan *httptest.ResponseRecorder, 2)
 	for range 2 {
 		go func() {
@@ -438,14 +431,14 @@ func TestPostgresFinanceGuestAccess(t *testing.T) {
 		call(app, "GET", guest+feature, "", c, 401)
 		call(app, "GET", guestB+feature, "", cookieB, 200)
 	}
-	accept(guest, lastToken, 401)
+	accept(guest, lastToken, 404)
 	call(app, "GET", guestB, "", cookieB, 200)
 	call(app, "GET", guest, "", otherDevice, 401)
-	accept(guest, firstLink, 401)
+	accept(guest, firstLink, 404)
 	if got := call(routes, "POST", admin, invite, staff, 200).Body.String(); !strings.Contains(got, `"guest_name":"007_Finance guest test_2"`) {
 		t.Fatal(got)
 	}
-	accept(guest, firstLink, 401)
+	accept(guest, firstLink, 404)
 	call(app, "GET", guest, "", c, 401)
 	accept(guest, lastToken, 204)
 	call(routes, "POST", adminB, invite, staff, 200)
