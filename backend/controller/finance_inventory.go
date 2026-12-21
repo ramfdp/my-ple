@@ -191,16 +191,14 @@ func serveInventory(database *db.Database, w http.ResponseWriter, r *http.Reques
 	}
 	var rev int64
 	if r.Method == http.MethodPatch || r.Method == http.MethodDelete {
-		tags := r.Header.Values("If-Match")
-		if len(tags) == 0 {
-			fail(428, "Versi inventaris diperlukan. Muat ulang data.")
+		var status int
+		rev, status = parseIfMatch(r, 31)
+		if status == http.StatusPreconditionRequired {
+			fail(status, "Versi inventaris diperlukan. Muat ulang data.")
 			return
 		}
-		if tag := tags[0]; len(tags) == 1 && len(tag) >= 3 && tag[0] == '"' && tag[len(tag)-1] == '"' {
-			rev, _ = strconv.ParseInt(tag[1:len(tag)-1], 10, 31)
-		}
-		if rev <= 0 || tags[0] != strconv.Quote(strconv.FormatInt(rev, 10)) {
-			fail(400, "Versi inventaris tidak valid.")
+		if status != 0 {
+			fail(status, "Versi inventaris tidak valid.")
 			return
 		}
 	}

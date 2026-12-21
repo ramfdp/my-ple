@@ -468,7 +468,7 @@ func TestPostgresConcurrentGuestNames(t *testing.T) {
 		go func() {
 			<-start
 			email := fmt.Sprintf("guest%d@example.org", i%6)
-			_, name, err := database.IssueFinanceGuestLink(ctx, p.ID, email, fmt.Sprintf("guest-%d-%d", p.ID, i), "002", true)
+			_, name, err := database.IssueFinanceGuestLink(ctx, p.ID, email, fmt.Sprintf("guest-%d-%d", p.ID, i), "002")
 			results <- result{email, name, err}
 		}()
 	}
@@ -496,7 +496,7 @@ func TestPostgresConcurrentGuestNames(t *testing.T) {
 	if _, err := database.UpdateFinanceProject(ctx, p.ID, "Renamed", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, name, err := database.IssueFinanceGuestLink(ctx, p.ID, "guest0@example.org", fmt.Sprintf("retry-%d", p.ID), "99", true)
+	_, name, err := database.IssueFinanceGuestLink(ctx, p.ID, "guest0@example.org", fmt.Sprintf("retry-%d", p.ID), "99")
 	if err != nil || name != byEmail["guest0@example.org"] {
 		t.Fatalf("renamed on retry: %q, %v", name, err)
 	}

@@ -25,22 +25,20 @@ func NewAttendanceReminderService(database *db.Database) *AttendanceReminderServ
 	}
 }
 
-// Start begins the background reminder service. It checks at 08:16 WIB every weekday if users haven't clocked in
+// Start runs the background reminder loop until ctx is canceled.
 func (s *AttendanceReminderService) Start(ctx context.Context) {
-	go func() {
-		ticker := time.NewTicker(1 * time.Minute)
-		defer ticker.Stop()
-		s.checkAndSendReminders(ctx)
+	ticker := time.NewTicker(1 * time.Minute)
+	defer ticker.Stop()
+	s.checkAndSendReminders(ctx)
 
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				s.checkAndSendReminders(ctx)
-			}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.checkAndSendReminders(ctx)
 		}
-	}()
+	}
 }
 
 func (s *AttendanceReminderService) now() time.Time {
@@ -111,9 +109,4 @@ func (s *AttendanceReminderService) checkAndSendReminders(ctx context.Context) {
 			return
 		}
 	}
-}
-
-// Stop gracefully stops the reminder service
-func (s *AttendanceReminderService) Stop() {
-	// Ticker is already managed by Start() via context
 }

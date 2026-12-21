@@ -1,10 +1,8 @@
 package controller
 
 import (
-	"bytes"
 	"database/sql"
 	"errors"
-	"image"
 	"io"
 	"mime/multipart"
 	"my-ple-backend/db"
@@ -125,20 +123,8 @@ func parseCash(m *multipart.Reader, editing bool, guestPIC string) (c db.CashReq
 			return c, nil, "", 400
 		}
 		if k == "attachment" {
-			if part.FileName() == "" {
-				return c, nil, "", 400
-			}
 			typ = http.DetectContentType(raw)
-			switch typ {
-			case "application/pdf":
-				if !bytes.HasSuffix(bytes.TrimSpace(raw), []byte("%%EOF")) {
-					return c, nil, "", 400
-				}
-			case "image/jpeg", "image/png":
-				if _, _, err := image.DecodeConfig(bytes.NewReader(raw)); err != nil {
-					return c, nil, "", 400
-				}
-			default:
+			if part.FileName() == "" || !validFinanceProof(raw, typ) {
 				return c, nil, "", 400
 			}
 			data = raw
@@ -251,15 +237,9 @@ func updateCashRequest(database *db.Database, w http.ResponseWriter, r *http.Req
 		cashError(w, 404)
 		return
 	}
-	tags := r.Header.Values("If-Match")
-	if len(tags) == 0 {
-		cashError(w, 428)
-		return
-	}
-	tag := tags[0]
-	rev, err := strconv.ParseInt(strings.Trim(tag, `"`), 10, 31)
-	if len(tags) != 1 || err != nil || rev <= 0 || tag != strconv.Quote(strconv.FormatInt(rev, 10)) {
-		cashError(w, 400)
+	rev, status := parseIfMatch(r, 31)
+	if status != 0 {
+		cashError(w, status)
 		return
 	}
 	if r.ContentLength > bodyLimit {

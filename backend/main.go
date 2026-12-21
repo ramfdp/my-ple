@@ -466,10 +466,7 @@ func startCleanup(database *db.Database) func() {
 	var workers sync.WaitGroup
 	workers.Go(func() { notification.RunDesktopPush(ctx, database) })
 	workers.Go(func() { (&notification.ZoomEmailWorker{DB: database}).Start(ctx) })
-
-	// Start attendance reminder service
-	attendanceReminder := notification.NewAttendanceReminderService(database)
-	attendanceReminder.Start(ctx)
+	workers.Go(func() { notification.NewAttendanceReminderService(database).Start(ctx) })
 
 	go func() {
 		timer := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))

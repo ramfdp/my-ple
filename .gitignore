@@ -1,4 +1,5 @@
-/graphify-out
+graphify-out/
+*.test.exe
 /.agents
 /.tmp-gocache
 /backend/storage/

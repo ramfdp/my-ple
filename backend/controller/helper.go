@@ -5,7 +5,24 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 )
+
+func parseIfMatch(r *http.Request, bitSize int) (int64, int) {
+	tags := r.Header.Values("If-Match")
+	if len(tags) == 0 {
+		return 0, http.StatusPreconditionRequired
+	}
+	tag := tags[0]
+	if len(tags) != 1 || len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
+		return 0, http.StatusBadRequest
+	}
+	rev, err := strconv.ParseInt(tag[1:len(tag)-1], 10, bitSize)
+	if err != nil || rev <= 0 || tag != strconv.Quote(strconv.FormatInt(rev, 10)) {
+		return 0, http.StatusBadRequest
+	}
+	return rev, 0
+}
 
 func DecodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 16_384)

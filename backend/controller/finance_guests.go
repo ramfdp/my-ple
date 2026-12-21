@@ -5,11 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"my-ple-backend/db"
 	"my-ple-backend/email"
@@ -101,57 +99,37 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 		guestsChanged(r.Context(), p)
 		w.WriteHeader(204)
 	})
-	issue := func(internal bool) action {
-		return func(w http.ResponseWriter, r *http.Request, p int64) {
-			address, pic := readEmail(w, r, internal)
-			if address == "" {
-				return
-			}
-			token, hash, err := middleware.NewSessionToken()
-			if err != nil {
-				fail(w, 500, "Gagal membuat tautan.")
-				return
-			}
-			project, guestName, err := database.IssueFinanceGuestLink(r.Context(), p, address, hash, pic, internal)
-			if errors.Is(err, db.ErrGuestPICRequired) {
-				fail(w, 400, "Kode PIC wajib diisi.")
-				return
-			}
-			if errors.Is(err, sql.ErrNoRows) {
-				if internal {
-					fail(w, 404, "Proyek tidak ditemukan.")
-				} else {
-					w.WriteHeader(204)
-				}
-				return
-			}
-			if err != nil {
-				fail(w, 500, "Gagal membuat tautan.")
-				return
-			}
-			link := fmt.Sprintf("%s/tamu/proyek/%d/masuk#%s", strings.TrimRight(origin, "/"), p, token)
-			if !internal {
-				// Complete the generic response before SMTP so delivery time does not disclose membership.
-				w.WriteHeader(http.StatusNoContent)
-				if f, ok := w.(http.Flusher); ok {
-					f.Flush()
-				}
-				ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
-				defer cancel()
-				if send(ctx, address, project, link) != nil {
-					log.Print("Finance guest login email delivery failed")
-				}
-				return
-			}
-			guestsChanged(r.Context(), p)
-			if err = send(r.Context(), address, project, link); err != nil {
-				fail(w, 502, "Email gagal dikirim. Silakan kirim ulang.")
-				return
-			}
-			WriteJSON(w, 200, map[string]string{"guest_name": guestName})
+	handle("POST "+admin, true, func(w http.ResponseWriter, r *http.Request, p int64) {
+		address, pic := readEmail(w, r, true)
+		if address == "" {
+			return
 		}
-	}
-	handle("POST "+admin, true, issue(true))
+		token, hash, err := middleware.NewSessionToken()
+		if err != nil {
+			fail(w, 500, "Gagal membuat tautan.")
+			return
+		}
+		project, guestName, err := database.IssueFinanceGuestLink(r.Context(), p, address, hash, pic)
+		if errors.Is(err, db.ErrGuestPICRequired) {
+			fail(w, 400, "Kode PIC wajib diisi.")
+			return
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, 404, "Proyek tidak ditemukan.")
+			return
+		}
+		if err != nil {
+			fail(w, 500, "Gagal membuat tautan.")
+			return
+		}
+		link := fmt.Sprintf("%s/tamu/proyek/%d/masuk#%s", strings.TrimRight(origin, "/"), p, token)
+		guestsChanged(r.Context(), p)
+		if err = send(r.Context(), address, project, link); err != nil {
+			fail(w, 502, "Email gagal dikirim. Silakan kirim ulang.")
+			return
+		}
+		WriteJSON(w, 200, map[string]string{"guest_name": guestName})
+	})
 	cookieName := func(p int64) string { return fmt.Sprintf("myhis_guest_%d", p) }
 	cookie := func(w http.ResponseWriter, p int64, value string, age int) {
 		http.SetCookie(w, &http.Cookie{Name: cookieName(p), Value: value, MaxAge: age, Path: "/", HttpOnly: true, Secure: secure || strings.HasPrefix(origin, "https://"), SameSite: http.SameSiteLaxMode})

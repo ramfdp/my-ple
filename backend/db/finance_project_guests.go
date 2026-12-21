@@ -36,38 +36,33 @@ func (db *Database) FinanceGuests(ctx context.Context, project int64) ([]Finance
 
 var ErrGuestPICRequired = errors.New("PIC code required for new guest")
 
-func (db *Database) IssueFinanceGuestLink(ctx context.Context, project int64, address, hash, pic string, internal bool) (string, string, error) {
+func (db *Database) IssueFinanceGuestLink(ctx context.Context, project int64, address, hash, pic string) (string, string, error) {
 	tx, err := db.Conn.BeginTx(ctx, nil)
 	if err != nil {
 		return "", "", err
 	}
 	defer tx.Rollback()
-	var name, guestName string
-	if internal {
-		// Serialize allocation on this project only; re-check membership after locking.
-		var code string
-		err = tx.QueryRowContext(ctx, `SELECT name,code FROM finance_projects WHERE id=$1 FOR UPDATE`, project).Scan(&name, &code)
-		if err != nil {
+	// Serialize allocation on this project only; re-check membership after locking.
+	var name, code, guestName string
+	err = tx.QueryRowContext(ctx, `SELECT name,code FROM finance_projects WHERE id=$1 FOR UPDATE`, project).Scan(&name, &code)
+	if err != nil {
+		return "", "", err
+	}
+	err = tx.QueryRowContext(ctx, `UPDATE finance_project_guests SET last_sent=now() WHERE project_id=$1 AND email=$2 RETURNING COALESCE(guest_name,email)`, project, address).Scan(&guestName)
+	if errors.Is(err, sql.ErrNoRows) {
+		if pic == "" {
+			return "", "", ErrGuestPICRequired
+		}
+		var n int64
+		if err = tx.QueryRowContext(ctx, `UPDATE finance_projects SET guest_counter=guest_counter+1 WHERE id=$1 RETURNING guest_counter`, project).Scan(&n); err != nil {
 			return "", "", err
 		}
-		err = tx.QueryRowContext(ctx, `UPDATE finance_project_guests SET last_sent=now() WHERE project_id=$1 AND email=$2 RETURNING COALESCE(guest_name,email)`, project, address).Scan(&guestName)
-		if errors.Is(err, sql.ErrNoRows) {
-			if pic == "" {
-				return "", "", ErrGuestPICRequired
-			}
-			var n int64
-			if err = tx.QueryRowContext(ctx, `UPDATE finance_projects SET guest_counter=guest_counter+1 WHERE id=$1 RETURNING guest_counter`, project).Scan(&n); err != nil {
-				return "", "", err
-			}
-			label := name
-			if code != "" {
-				label = code + "/" + name
-			}
-			guestName = fmt.Sprintf("%s_%s_%d", pic, label, n)
-			_, err = tx.ExecContext(ctx, `INSERT INTO finance_project_guests(project_id,email,last_sent,guest_name,pic_code) VALUES($1,$2,now(),$3,$4)`, project, address, guestName, pic)
+		label := name
+		if code != "" {
+			label = code + "/" + name
 		}
-	} else {
-		err = tx.QueryRowContext(ctx, `UPDATE finance_project_guests g SET last_sent=now() FROM finance_projects p WHERE p.id=$1 AND g.project_id=p.id AND g.email=$2 AND g.last_sent < now()-interval '1 minute' RETURNING p.name`, project, address).Scan(&name)
+		guestName = fmt.Sprintf("%s_%s_%d", pic, label, n)
+		_, err = tx.ExecContext(ctx, `INSERT INTO finance_project_guests(project_id,email,last_sent,guest_name,pic_code) VALUES($1,$2,now(),$3,$4)`, project, address, guestName, pic)
 	}
 	if err != nil {
 		return "", "", err

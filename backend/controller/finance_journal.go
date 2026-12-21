@@ -91,16 +91,14 @@ func serveJournal(database *db.Database, w http.ResponseWriter, r *http.Request,
 			fail(http.StatusMethodNotAllowed, "Metode tidak diizinkan.")
 			return
 		}
-		tags := r.Header.Values("If-Match")
-		if len(tags) == 0 {
-			fail(http.StatusPreconditionRequired, "Versi jurnal diperlukan. Muat ulang data.")
+		var status int
+		revision, status = parseIfMatch(r, 64)
+		if status == http.StatusPreconditionRequired {
+			fail(status, "Versi jurnal diperlukan. Muat ulang data.")
 			return
 		}
-		if tag := tags[0]; len(tags) == 1 && len(tag) >= 3 && tag[0] == '"' && tag[len(tag)-1] == '"' {
-			revision, _ = strconv.ParseInt(tag[1:len(tag)-1], 10, 64)
-		}
-		if revision < 1 || tags[0] != strconv.Quote(strconv.FormatInt(revision, 10)) {
-			fail(http.StatusBadRequest, "Versi jurnal tidak valid.")
+		if status != 0 {
+			fail(status, "Versi jurnal tidak valid.")
 			return
 		}
 	}

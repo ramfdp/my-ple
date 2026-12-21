@@ -222,17 +222,14 @@ func serveFinanceProjectEntries(database *db.Database, w http.ResponseWriter, r 
 	}
 	var expectedRevision int64
 	if r.Method == http.MethodPatch || r.Method == http.MethodDelete {
-		tags := r.Header.Values("If-Match")
-		if len(tags) == 0 {
-			fail(http.StatusPreconditionRequired, "Versi transaksi diperlukan. Muat ulang data.")
+		var status int
+		expectedRevision, status = parseIfMatch(r, 31)
+		if status == http.StatusPreconditionRequired {
+			fail(status, "Versi transaksi diperlukan. Muat ulang data.")
 			return
 		}
-		var parseErr error
-		if tag := tags[0]; len(tags) == 1 && len(tag) >= 3 && tag[0] == '"' && tag[len(tag)-1] == '"' {
-			expectedRevision, parseErr = strconv.ParseInt(tag[1:len(tag)-1], 10, 31)
-		}
-		if parseErr != nil || expectedRevision <= 0 || tags[0] != strconv.Quote(strconv.FormatInt(expectedRevision, 10)) {
-			fail(400, "Versi transaksi tidak valid.")
+		if status != 0 {
+			fail(status, "Versi transaksi tidak valid.")
 			return
 		}
 	}
