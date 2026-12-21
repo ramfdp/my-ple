@@ -1,0 +1,41 @@
+name: Deploy Production
+
+on:
+  push:
+    branches:
+      - production
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, prod]
+    env:
+      PROD_PROJECT_DIR: ${{ vars.PROD_PROJECT_DIR || '/opt/my-ple' }}
+      COMPOSE_ENV_FILE: ${{ vars.PROD_COMPOSE_ENV_FILE || '.env.production' }}
+    steps:
+      - name: Pull latest production branch
+        run: |
+          set -euo pipefail
+          cd "$PROD_PROJECT_DIR"
+          git config --global --add safe.directory "$PROD_PROJECT_DIR"
+          git stash || true
+          git fetch origin production
+          git checkout -B production origin/production
+          git reset --hard origin/production
+
+      - name: Validate and deploy containers without stopping Docker
+        run: |
+          set -euo pipefail
+          cd "$PROD_PROJECT_DIR"
+          ENV_FLAG=""
+          if [ -f "$COMPOSE_ENV_FILE" ]; then
+            ENV_FLAG="--env-file $COMPOSE_ENV_FILE"
+          fi
+
+          docker compose $ENV_FLAG -f compose.yaml -f compose.ai-production.yaml config --quiet
+          docker compose $ENV_FLAG -f compose.yaml -f compose.ai-production.yaml up -d --build --no-deps backend frontend
+          docker compose $ENV_FLAG -f compose.yaml -f compose.ai-production.yaml exec -T nginx nginx -s reload || true
+          docker compose $ENV_FLAG -f compose.yaml -f compose.ai-production.yaml ps
