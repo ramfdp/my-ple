@@ -254,7 +254,12 @@ func (db *Database) UpdateUserProfile(ctx context.Context, id string, input mode
 
 func (db *Database) UpdateUser(ctx context.Context, id string, input model.UpdateUserInput, passwordHash string) (model.User, error) {
 	var u model.User
-	err := db.Conn.QueryRowContext(ctx, `
+	tx, err := db.Conn.BeginTx(ctx, nil)
+	if err != nil {
+		return u, err
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `
 		UPDATE users SET name=$2, email=$3, username=$4, password_hash=COALESCE(NULLIF($5, ''), password_hash),
 		role_id=$6, job_title=$7, salary=$8, residence=$9, phone_number=$10, employment_status=$11,
 		avatar_url=$12, is_active=$13, updated_at=NOW() WHERE id=$1
@@ -262,6 +267,16 @@ func (db *Database) UpdateUser(ctx context.Context, id string, input model.Updat
 		id, input.Name, input.Email, input.Username, passwordHash, input.RoleID, input.JobTitle, input.Salary, input.Residence, input.PhoneNumber, input.EmploymentStatus, input.AvatarURL, input.IsActive,
 	).Scan(&u.ID, &u.Name, &u.Email, &u.RoleID, &u.Username, &u.PasswordHash, &u.JobTitle, &u.Salary, &u.Residence, &u.PhoneNumber, &u.EmploymentStatus, &u.AvatarURL, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.Language)
 	if err != nil {
+		return u, err
+	}
+	if passwordHash != "" || !input.IsActive {
+		if _, err := tx.ExecContext(ctx, `WITH revoked AS (
+			UPDATE sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL RETURNING id
+		) SELECT pg_notify('my_ple_revoked',id::text) FROM revoked`, id); err != nil {
+			return u, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return u, err
 	}
 	role, err := db.FindRoleByID(ctx, u.RoleID)

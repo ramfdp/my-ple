@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,7 +49,6 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 		aiSnapshot = controller.NewAISnapshotHandler(database)
 		aiImport = controller.NewAIImportHandler(database)
 	}
-	uploads := http.StripPrefix("/uploads/", http.FileServer(http.Dir(envOr("UPLOAD_DIR", "upload"))))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/internal/ai/") {
@@ -89,10 +89,6 @@ func newHandler(database *db.Database, corsOrigin string, contexts ...context.Co
 				return
 			}
 			controller.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "database": "configured"})
-			return
-		}
-		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/uploads/") {
-			uploads.ServeHTTP(w, r)
 			return
 		}
 		if database == nil {
@@ -138,10 +134,28 @@ func protectedHandler(database *db.Database, authCtrl *controller.AuthController
 	workspaceCtrl := &controller.WorkspaceController{DB: database, Notifications: notificationService}
 	aiPlans := &controller.AIPlansController{DB: database}
 	aiAnalyses := &controller.AIAnalysesController{DB: database}
+	uploadDir := envOr("UPLOAD_DIR", "upload")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		current, ok := middleware.GetClaims(r.Context())
 		if !ok {
 			controller.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "Autentikasi diperlukan."})
+			return
+		}
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/uploads/") {
+			name := strings.TrimPrefix(r.URL.Path, "/uploads/")
+			if name == "" || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\`) {
+				http.NotFound(w, r)
+				return
+			}
+			full := filepath.Join(uploadDir, name)
+			info, err := os.Stat(full)
+			if err != nil || info.IsDir() {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "private, max-age=300")
+			http.ServeFile(w, r, full)
 			return
 		}
 		if r.URL.Path == "/finance/cash-requests" || strings.HasPrefix(r.URL.Path, "/finance/cash-requests/") {

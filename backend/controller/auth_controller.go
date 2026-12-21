@@ -314,13 +314,17 @@ func (c *AuthController) UploadAvatar(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 	defer file.Close()
-	_, format, err := image.Decode(io.LimitReader(file, maxAvatarSize+1))
-	if err != nil {
-		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "File harus berupa gambar JPEG, PNG, atau GIF yang valid."})
+	cfg, format, err := image.DecodeConfig(io.LimitReader(file, maxAvatarSize+1))
+	ext := map[string]string{"jpeg": "jpg", "png": "png", "gif": "gif"}[format]
+	if err != nil || ext == "" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 2048 || cfg.Height > 2048 {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "File harus berupa gambar JPEG, PNG, atau GIF yang valid (maksimal 2048 × 2048 piksel)."})
 		return
 	}
-	ext := map[string]string{"jpeg": "jpg", "png": "png", "gif": "gif"}[format]
-	if ext == "" {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal memproses foto."})
+		return
+	}
+	if _, actual, err := image.Decode(io.LimitReader(file, maxAvatarSize+1)); err != nil || actual != format {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "File harus berupa gambar JPEG, PNG, atau GIF yang valid."})
 		return
 	}

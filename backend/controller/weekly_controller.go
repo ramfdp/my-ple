@@ -69,6 +69,9 @@ func (c *WeeklyController) Create(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Data laporan tidak valid."})
 		return
 	}
+	if !requireWeeklyDivision(w, r, input.PrimaryDivision) {
+		return
+	}
 	report, err := c.DB.CreateReport(r.Context(), current.ID, input)
 	if errors.Is(err, db.ErrInvalidReport) {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Pekerjaan tidak aktif atau tidak sesuai divisi, role, dan kategori."})
@@ -86,10 +89,23 @@ func (c *WeeklyController) Create(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusCreated, map[string]any{"report": report})
 }
 
+func (c *WeeklyController) requireReportDivision(w http.ResponseWriter, r *http.Request, id string) bool {
+	var division string
+	err := c.DB.Conn.QueryRowContext(r.Context(), `SELECT primary_division FROM reports WHERE id::text=$1`, id).Scan(&division)
+	if errors.Is(err, sql.ErrNoRows) {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Laporan tidak ditemukan."})
+		return false
+	}
+	if err != nil {
+		log.Printf("load report division: %v", err)
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Laporan tidak dapat diproses."})
+		return false
+	}
+	return requireWeeklyDivision(w, r, division)
+}
+
 func (c *WeeklyController) Update(w http.ResponseWriter, r *http.Request, id string) {
-	_, ok := middleware.GetClaims(r.Context())
-	if !ok {
-		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "Autentikasi diperlukan."})
+	if !c.requireReportDivision(w, r, id) {
 		return
 	}
 	var input model.WeeklyReportUpdateInput
@@ -127,9 +143,7 @@ func (c *WeeklyController) Update(w http.ResponseWriter, r *http.Request, id str
 }
 
 func (c *WeeklyController) Delete(w http.ResponseWriter, r *http.Request, id string) {
-	_, ok := middleware.GetClaims(r.Context())
-	if !ok {
-		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "Autentikasi diperlukan."})
+	if !c.requireReportDivision(w, r, id) {
 		return
 	}
 	err := c.DB.DeleteReport(r.Context(), id)

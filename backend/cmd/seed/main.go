@@ -31,7 +31,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte("admin123"), bcrypt.DefaultCost)
+	password := os.Getenv("SEED_ADMIN_PASSWORD")
+	if len(password) < 8 {
+		fmt.Fprintln(os.Stderr, "SEED_ADMIN_PASSWORD is required (minimum 8 characters).")
+		os.Exit(1)
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		panic(err)
 	}
@@ -39,14 +44,14 @@ func main() {
 		INSERT INTO users (id, name, email, role_id, username, password_hash)
 		SELECT $1, 'Administrator', 'elramaferdian@gmail.com', id, 'admin', $2
 		FROM roles WHERE LOWER(name) = 'admin'
-		ON CONFLICT (username) DO UPDATE SET
-			email = EXCLUDED.email, role_id = EXCLUDED.role_id, password_hash = EXCLUDED.password_hash, updated_at = NOW()`,
+		ON CONFLICT (username) DO NOTHING`,
 		db.NewID(), string(hash))
 	if err != nil {
 		panic(err)
 	}
 	if rows, _ := result.RowsAffected(); rows == 0 {
-		panic("Admin role not found; run the migration first")
+		fmt.Println("Admin account already exists or Admin role not found; no changes made.")
+		return
 	}
 	fmt.Println("Admin account seeded.")
 }
