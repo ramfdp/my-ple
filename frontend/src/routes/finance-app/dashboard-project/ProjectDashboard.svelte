@@ -9,7 +9,6 @@
     formTitle, kindLabels, localDate, maxSequence, monthLabel, monthly, rupiah, type Draft, type Entry, type Source
   } from '$lib/finance-dashboard';
   import './projects.css';
-  import GuestAccess from './GuestAccess.svelte';
   let { guestProject, initialEntries }: { guestProject?: FinanceProject; initialEntries?: Entry[] } = $props();
   const guest = $derived(!!guestProject);
   import './[id]/dashboard.css';
@@ -317,7 +316,7 @@
   {#if failed}<p role="alert">Proyek atau data kas tidak dapat dimuat.</p><button onclick={() => retry++}>Coba lagi</button>
   {:else if !project || readyId !== routeId}<p role="status">Memuat proyek…</p>
   {:else}
-    {#if !guest}{#key routeId}<GuestAccess projectId={routeId} />{/key}{/if}
+    {#if !guest}{#await import('./GuestAccess.svelte') then { default: GuestAccess }}{#key routeId}<GuestAccess projectId={routeId} />{/key}{/await}{/if}
     <p class="ledger-rule">Aturan MyHIS sementara, menunggu konfirmasi editor: Akumulasi menjumlahkan kas masuk dan keluar (bruto); Saldo adalah kas masuk dikurangi kas keluar sampai transaksi terpilih; Rekap memuat pengajuan internal dan pengajuan tamu yang sudah disetujui.</p>
     {#if notice}<p role="status">{notice}</p>{/if}
     {#if downloadError}<p class="ledger-error" role="alert">{downloadError}</p>{/if}

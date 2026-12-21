@@ -4,7 +4,6 @@
  import type { FinanceProject } from '$lib/finance-projects';
  import { api, download } from '$lib/api';
  import { PUBLIC_CASH_FORM, formatInboxAmount, inboxColumns, matchesCashRequest, type CashRequest, type InboxFilter } from '$lib/cash-requests';
- import CashReview from './CashReview.svelte';
  import { reviewLabels } from '$lib/cash-requests';
  import './inbox.css';
 
@@ -126,7 +125,7 @@
      <p>PIC ID diisi sendiri oleh pengaju dan belum diverifikasi.</p>
      {#if !guest}
       {#if (detail.status ?? 'pending') === 'pending'}
-       {#key detail}<CashReview row={{...detail,projectId:detail.projectId ?? activeProject.id}} {saved} refresh={async () => { message = 'Pengajuan telah berubah. Daftar dimuat ulang.'; await load(); }} />{/key}
+       {#await import('./CashReview.svelte') then { default: CashReview }}{#key detail}<CashReview row={{...detail,projectId:detail.projectId ?? activeProject.id}} {saved} refresh={async () => { message = 'Pengajuan telah berubah. Daftar dimuat ulang.'; await load(); }} />{/key}{/await}
       {:else}<p>{reviewLabels[detail.status!]} · {detail.decision_note || '—'}</p>{/if}
      {/if}
     </div>
