@@ -10,7 +10,7 @@
   <ul class="dashboard-menu menu-grid finance-gallery" aria-label="Menu Finance App">
     {#each financeMenu as item (item.slug)}
       <li>
-        <a class="finance-tile" href={`${base}/${item.slug}`} data-sveltekit-preload-data="off">
+        <a class="finance-tile" href={`${base}/${item.slug}`}>
           <div class="finance-art"><img src={asset(`/finance-app/${item.slug}.webp`)} alt="" /></div>
           <span>{item.label}</span>
         </a>

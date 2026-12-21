@@ -203,7 +203,7 @@ func FinanceGuestRoutes(database *db.Database, origin string, secure bool, send 
 			return
 		}
 		isHome := r.Pattern == "GET "+guest
-		project, guestName, pic, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value), isHome)
+		project, guestName, pic, err := database.FinanceGuestProject(r.Context(), p, middleware.HashToken(c.Value))
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 401, "Sesi tamu tidak berlaku.")
 			return

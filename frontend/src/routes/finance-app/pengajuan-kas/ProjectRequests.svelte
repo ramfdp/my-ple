@@ -8,7 +8,7 @@
  import { reviewLabels } from '$lib/cash-requests';
  import './inbox.css';
 
- let { activeProject, guest = false }: { activeProject: FinanceProject; guest?: boolean } = $props();
+ let { activeProject, guest = false, initialRequests }: { activeProject: FinanceProject; guest?: boolean; initialRequests?: CashRequest[] } = $props();
  const lifetime = new AbortController();
  let endpoint = $derived(guest ? `/guest/projects/${activeProject.id}/cash-requests` : '/finance/cash-requests');
  const filterFields = [['picId','PIC ID','text'],['date','Tanggal','date'],['sequence','Pengajuan Ke-','numeric'],['month','Bulan','select'],['item','Item Kebutuhan','select'],['description','Keterangan','text'],['amount','Nominal','decimal'],['attachment','Lampiran','select']] as const;
@@ -34,7 +34,11 @@
      if (!signal?.aborted) { rows = []; error = 'Pengajuan tidak dapat dimuat. Periksa akses atau coba lagi.'; }
    } finally { if (!signal?.aborted) loading = false; }
  }
- onMount(() => {void load(); return () => lifetime.abort();});
+ onMount(() => {
+   if (initialRequests) { rows = initialRequests; loading = false; }
+   else void load();
+   return () => lifetime.abort();
+ });
  async function copy() {
    const link = new URL(formPath, location.origin).href;
    manual = ''; message = '';

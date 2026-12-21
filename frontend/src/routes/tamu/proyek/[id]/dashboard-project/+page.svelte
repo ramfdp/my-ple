@@ -5,5 +5,5 @@
 </script>
 
 {#key data.project.id}
-  <ProjectDashboard guestProject={data.project} />
+  <ProjectDashboard guestProject={data.project} initialEntries={data.entries} />
 {/key}

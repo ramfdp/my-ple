@@ -10,7 +10,7 @@
   } from '$lib/finance-dashboard';
   import './projects.css';
   import GuestAccess from './GuestAccess.svelte';
-  let { guestProject }: { guestProject?: FinanceProject } = $props();
+  let { guestProject, initialEntries }: { guestProject?: FinanceProject; initialEntries?: Entry[] } = $props();
   const guest = $derived(!!guestProject);
   import './[id]/dashboard.css';
 
@@ -79,11 +79,15 @@
 
   $effect(() => {
     const id = routeId;
-    void retry;
+    const attempt = retry;
     const controller = new AbortController();
     ledgerSignal = controller.signal;
     chosenMonth = ''; exporting = false; exportError = '';
     untrack(() => { reset(); closeModal(); busy = false; notice = ''; downloadError = ''; });
+    if (guestProject && initialEntries && attempt === 0) {
+      project = guestProject; entries = initialEntries; readyId = id; failed = false;
+      return () => controller.abort();
+    }
     project = undefined; entries = []; readyId = ''; failed = false;
     Promise.all([
       guestProject ? { project: guestProject } : api<{ project: FinanceProject }>(`/finance/projects/${encodeURIComponent(id)}`, { signal: controller.signal }),
