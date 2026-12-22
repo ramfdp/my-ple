@@ -33,6 +33,14 @@ var (
 	employmentStatus = map[string]bool{"Permanent Employee": true, "Contract Employee": true, "Intern": true}
 )
 
+func isAdminRole(role string) bool {
+	return strings.EqualFold(strings.TrimSpace(role), "Admin")
+}
+
+func validUUID(id string) bool {
+	return userIDPattern.MatchString(strings.ToLower(id))
+}
+
 func ownsAvatar(id, path string) bool {
 	return strings.HasPrefix(path, "/uploads/"+id+".") || strings.HasPrefix(path, "/uploads/"+id+"-")
 }
@@ -100,6 +108,10 @@ func (c *AuthController) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Role tidak valid atau tidak ditemukan."})
+		return
+	}
+	if current, ok := middleware.GetClaims(r.Context()); !ok || (!isAdminRole(current.RoleName) && isAdminRole(role.Name)) {
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 		return
 	}
 
@@ -252,6 +264,10 @@ func (c *AuthController) ListUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *AuthController) UpdateUser(w http.ResponseWriter, r *http.Request, id string) {
+	if !validUUID(id) {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
+		return
+	}
 	var input model.UpdateUserInput
 	if !DecodeJSON(w, r, &input) {
 		return
@@ -264,8 +280,18 @@ func (c *AuthController) UpdateUser(w http.ResponseWriter, r *http.Request, id s
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Data pengguna tidak valid."})
 		return
 	}
-	if _, err := c.DB.FindRoleByID(r.Context(), input.RoleID); err != nil {
+	targetRole, err := c.DB.FindRoleByID(r.Context(), input.RoleID)
+	if err != nil {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Role tidak valid."})
+		return
+	}
+	existing, err := c.DB.FindUserByID(r.Context(), id)
+	if err != nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
+		return
+	}
+	if current, ok := middleware.GetClaims(r.Context()); !ok || (!isAdminRole(current.RoleName) && (isAdminRole(existing.RoleName) || isAdminRole(targetRole.Name) || (id == current.ID && input.RoleID != existing.RoleID))) {
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 		return
 	}
 	passwordHash := ""
@@ -319,6 +345,10 @@ func (c *AuthController) UploadAvatar(w http.ResponseWriter, r *http.Request, id
 	previous, err := c.DB.FindUserByID(r.Context(), id)
 	if err != nil {
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
+		return
+	}
+	if current, ok := middleware.GetClaims(r.Context()); !ok || (id != current.ID && !isAdminRole(current.RoleName) && isAdminRole(previous.RoleName)) {
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarSize+10240)
@@ -376,6 +406,26 @@ func (c *AuthController) UploadAvatar(w http.ResponseWriter, r *http.Request, id
 }
 
 func (c *AuthController) DeleteUser(w http.ResponseWriter, r *http.Request, id string) {
+	if !validUUID(id) {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
+		return
+	}
+	current, ok := middleware.GetClaims(r.Context())
+	if !ok {
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
+		return
+	}
+	if !isAdminRole(current.RoleName) {
+		existing, err := c.DB.FindUserByID(r.Context(), id)
+		if err != nil {
+			WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
+			return
+		}
+		if isAdminRole(existing.RoleName) {
+			WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
+			return
+		}
+	}
 	if err := c.DB.DeleteUser(r.Context(), id); err != nil {
 		if err == db.ErrUserHasReports {
 			WriteJSON(w, http.StatusConflict, map[string]string{"error": "Pengguna memiliki laporan aktif. Nonaktifkan akun atau tunggu arsip dan reset mingguan sebelum menghapus."})

@@ -156,6 +156,9 @@ func (db *Database) SaveOvertimeSheet(ctx context.Context, userID, period string
 }
 
 func (db *Database) SubmitOvertimeSheet(ctx context.Context, userID, period string, version int) (model.OvertimeSheet, error) {
+	if _, err := model.ParseOvertimePeriod(period); err != nil {
+		return model.OvertimeSheet{}, ErrOvertimeInvalid
+	}
 	tx, err := db.Conn.BeginTx(ctx, nil)
 	if err != nil {
 		return model.OvertimeSheet{}, err

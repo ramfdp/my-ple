@@ -65,6 +65,10 @@ func (c *ZoomBookingController) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *ZoomBookingController) Update(w http.ResponseWriter, r *http.Request, id string) {
+	if !validUUID(id) {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Booking tidak ditemukan atau tidak dapat diubah."})
+		return
+	}
 	current, _ := middleware.GetClaims(r.Context())
 	var input model.ZoomBookingInput
 	if !DecodeJSON(w, r, &input) {
@@ -92,6 +96,10 @@ func (c *ZoomBookingController) Update(w http.ResponseWriter, r *http.Request, i
 }
 
 func (c *ZoomBookingController) Delete(w http.ResponseWriter, r *http.Request, id string) {
+	if !validUUID(id) {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Booking tidak ditemukan atau tidak dapat dibatalkan."})
+		return
+	}
 	current, _ := middleware.GetClaims(r.Context())
 	err := c.DB.DeleteZoomBooking(r.Context(), id, current.ID)
 	if errors.Is(err, sql.ErrNoRows) {

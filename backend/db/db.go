@@ -319,6 +319,9 @@ func (db *Database) DeleteUser(ctx context.Context, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE entity_type='leave_request' AND entity_id IN (SELECT id FROM leave_requests WHERE user_id=$1)`, id); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `SELECT pg_notify('my_ple_revoked', id::text) FROM sessions WHERE user_id=$1 AND revoked_at IS NULL`, id); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, id)
 	if err != nil {
 		return err

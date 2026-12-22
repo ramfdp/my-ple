@@ -63,6 +63,10 @@ func (c *NotificationController) Update(w http.ResponseWriter, r *http.Request) 
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Endpoint tidak ditemukan."})
 		return
 	}
+	if !validUUID(parts[0]) {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Notifikasi tidak ditemukan."})
+		return
+	}
 	var err error
 	switch parts[1] {
 	case "read":

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"my-ple-backend/db"
 	"my-ple-backend/middleware"
 	"my-ple-backend/model"
 )
@@ -87,5 +88,41 @@ func TestParseIfMatch(t *testing.T) {
 		if rev != tc.wantRev || st != tc.wantSt {
 			t.Errorf("headers=%v: got (%d,%d), want (%d,%d)", tc.headers, rev, st, tc.wantRev, tc.wantSt)
 		}
+	}
+}
+
+func TestInvalidUUIDReturns404(t *testing.T) {
+	auth := NewAuthController(nil, time.Hour, false)
+	zoom := &ZoomBookingController{}
+	notif := &NotificationController{}
+	cases := []struct {
+		name string
+		run  func(http.ResponseWriter, *http.Request)
+	}{
+		{"update user", func(w http.ResponseWriter, r *http.Request) { auth.UpdateUser(w, r, "not-a-uuid") }},
+		{"delete user", func(w http.ResponseWriter, r *http.Request) { auth.DeleteUser(w, r, "not-a-uuid") }},
+		{"update zoom", func(w http.ResponseWriter, r *http.Request) { zoom.Update(w, r, "not-a-uuid") }},
+		{"delete zoom", func(w http.ResponseWriter, r *http.Request) { zoom.Delete(w, r, "not-a-uuid") }},
+		{"update notif", func(w http.ResponseWriter, r *http.Request) { notif.Update(w, r) }},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodPatch, "/notifications/not-a-uuid/read", nil)
+		req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: "session"})
+		w := httptest.NewRecorder()
+		middleware.RequireAuth(stubSessionStore{claims: model.Claims{ID: "u1", RoleName: "Admin"}}, http.HandlerFunc(tc.run)).ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s: got %d, want 404", tc.name, w.Code)
+		}
+	}
+}
+
+func TestSubmitOvertimeInvalidPeriodReturns400(t *testing.T) {
+	ctrl := &OvertimeController{DB: db.NewDatabase(nil)}
+	req := httptest.NewRequest(http.MethodPost, "/overtime-sheets/invalid/submit", strings.NewReader(`{"version":1}`))
+	req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: "session"})
+	w := httptest.NewRecorder()
+	middleware.RequireAuth(stubSessionStore{claims: model.Claims{ID: "u1", RoleName: "IT"}}, ctrl).ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("got %d, want 400", w.Code)
 	}
 }
