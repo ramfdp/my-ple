@@ -126,3 +126,33 @@ func TestSubmitOvertimeInvalidPeriodReturns400(t *testing.T) {
 		t.Fatalf("got %d, want 400", w.Code)
 	}
 }
+
+func TestCanManageUserRBAC(t *testing.T) {
+	hr := model.Claims{ID: "hr-1", RoleName: "HR"}
+	mgmt := model.Claims{ID: "mg-1", RoleName: "Management"}
+	admin := model.Claims{ID: "ad-1", RoleName: "Admin"}
+	cases := []struct {
+		name                             string
+		actor                            model.Claims
+		targetID, currentRole, newRole   string
+		want                             bool
+	}{
+		{"hr create admin", hr, "", "", "Admin", false},
+		{"mgmt create admin", mgmt, "", "", "Admin", false},
+		{"hr edit admin", hr, "ad-1", "Admin", "HR", false},
+		{"mgmt delete admin", mgmt, "ad-1", "Admin", "", false},
+		{"hr self escalate to admin", hr, "hr-1", "HR", "Admin", false},
+		{"hr self escalate to finance", hr, "hr-1", "HR", "Finance", false},
+		{"hr edit own profile same role", hr, "hr-1", "HR", "HR", true},
+		{"hr create non-admin", hr, "", "", "PMO", true},
+		{"hr edit non-admin", hr, "u-2", "PMO", "IT", true},
+		{"admin create admin", admin, "", "", "Admin", true},
+		{"admin edit admin", admin, "ad-2", "Admin", "HR", true},
+		{"missing role denied", model.Claims{ID: "x"}, "u-2", "PMO", "PMO", false},
+	}
+	for _, tc := range cases {
+		if got := canManageUser(tc.actor, tc.targetID, tc.currentRole, tc.newRole); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

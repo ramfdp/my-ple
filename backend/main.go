@@ -471,7 +471,7 @@ func startCleanup(database *db.Database) func() {
 	workers.Go(func() { (&notification.ZoomEmailWorker{DB: database}).Start(ctx) })
 	workers.Go(func() { notification.NewAttendanceReminderService(database).Start(ctx) })
 
-	go func() {
+	workers.Go(func() {
 		timer := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
 		defer timer.Stop()
 		weekly := controller.NewWeeklyLifecycle(database)
@@ -515,7 +515,7 @@ func startCleanup(database *db.Database) func() {
 				return
 			}
 		}
-	}()
+	})
 	return func() { cancel(); workers.Wait() }
 }
 

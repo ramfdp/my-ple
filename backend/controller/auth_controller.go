@@ -37,6 +37,22 @@ func isAdminRole(role string) bool {
 	return strings.EqualFold(strings.TrimSpace(role), "Admin")
 }
 
+func canManageUser(actor model.Claims, targetID, currentRole, newRole string) bool {
+	if strings.TrimSpace(actor.RoleName) == "" {
+		return false
+	}
+	if isAdminRole(actor.RoleName) {
+		return true
+	}
+	if isAdminRole(currentRole) || isAdminRole(newRole) {
+		return false
+	}
+	if targetID != "" && targetID == actor.ID && newRole != "" && !strings.EqualFold(currentRole, newRole) {
+		return false
+	}
+	return true
+}
+
 func validUUID(id string) bool {
 	return userIDPattern.MatchString(strings.ToLower(id))
 }
@@ -110,7 +126,7 @@ func (c *AuthController) Register(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Role tidak valid atau tidak ditemukan."})
 		return
 	}
-	if current, ok := middleware.GetClaims(r.Context()); !ok || (!isAdminRole(current.RoleName) && isAdminRole(role.Name)) {
+	if current, ok := middleware.GetClaims(r.Context()); !ok || !canManageUser(current, "", "", role.Name) {
 		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 		return
 	}
@@ -290,7 +306,7 @@ func (c *AuthController) UpdateUser(w http.ResponseWriter, r *http.Request, id s
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
 		return
 	}
-	if current, ok := middleware.GetClaims(r.Context()); !ok || (!isAdminRole(current.RoleName) && (isAdminRole(existing.RoleName) || isAdminRole(targetRole.Name) || (id == current.ID && input.RoleID != existing.RoleID))) {
+	if current, ok := middleware.GetClaims(r.Context()); !ok || !canManageUser(current, id, existing.RoleName, targetRole.Name) {
 		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 		return
 	}
@@ -347,7 +363,7 @@ func (c *AuthController) UploadAvatar(w http.ResponseWriter, r *http.Request, id
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
 		return
 	}
-	if current, ok := middleware.GetClaims(r.Context()); !ok || (id != current.ID && !isAdminRole(current.RoleName) && isAdminRole(previous.RoleName)) {
+	if current, ok := middleware.GetClaims(r.Context()); !ok || (id != current.ID && !canManageUser(current, id, previous.RoleName, "")) {
 		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 		return
 	}
@@ -421,7 +437,7 @@ func (c *AuthController) DeleteUser(w http.ResponseWriter, r *http.Request, id s
 			WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Pengguna tidak ditemukan."})
 			return
 		}
-		if isAdminRole(existing.RoleName) {
+		if !canManageUser(current, id, existing.RoleName, "") {
 			WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Akses ditolak."})
 			return
 		}

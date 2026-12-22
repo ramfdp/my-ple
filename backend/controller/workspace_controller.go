@@ -123,8 +123,8 @@ func (c *WorkspaceController) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 					workspaceError(w, e)
 					return
 				}
-				WriteJSON(w, 201, map[string]any{"page": a})
 				c.changed(r, user.ID, id)
+				WriteJSON(w, 201, map[string]any{"page": a})
 				return
 			}
 		case "tasks":
@@ -255,8 +255,8 @@ func (c *WorkspaceController) workspacePage(w http.ResponseWriter, r *http.Reque
 			workspaceError(w, e)
 			return
 		}
-		WriteJSON(w, 200, map[string]any{"page": updated})
 		c.changed(r, userID, p.WorkspaceID)
+		WriteJSON(w, 200, map[string]any{"page": updated})
 		return
 	case "DELETE":
 		var in struct {
@@ -269,8 +269,8 @@ func (c *WorkspaceController) workspacePage(w http.ResponseWriter, r *http.Reque
 			workspaceError(w, e)
 			return
 		}
-		w.WriteHeader(204)
 		c.changed(r, userID, p.WorkspaceID)
+		w.WriteHeader(204)
 		return
 	}
 	http.NotFound(w, r)
