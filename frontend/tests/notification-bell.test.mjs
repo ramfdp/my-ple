@@ -66,3 +66,28 @@ test('badge hides at zero and preserves the remix motion contract', async () => 
   assert.ok(styles.includes(value), `missing motion value: ${value}`);
  }
 });
+
+test('clicking bell while open closes popover instead of reopening after light-dismiss', () => {
+ const bell = notificationBell();
+ bell.run(`
+  var isOpen = true, toggles = 0, hides = 0;
+  panel = {
+   matches: () => isOpen,
+   togglePopover: () => { toggles++; isOpen = !isOpen; },
+   hidePopover: () => { hides++; isOpen = false; }
+  };
+ `);
+ // Simulate pointerdown while open, then browser light-dismiss before click.
+ bell.run('captureOpen()');
+ bell.run('isOpen = false');
+ bell.run('toggle({detail: 1, currentTarget: {getBoundingClientRect: () => ({right: 120, bottom: 48})}})');
+ assert.equal(bell.run('toggles'), 0);
+ assert.equal(bell.run('isOpen'), false);
+
+ // Next click while closed opens normally.
+ bell.run('captureOpen()');
+ bell.run('toggle({detail: 1, currentTarget: {getBoundingClientRect: () => ({right: 120, bottom: 48})}})');
+ assert.equal(bell.run('toggles'), 1);
+ assert.equal(bell.run('isOpen'), true);
+ bell.cleanup();
+});
