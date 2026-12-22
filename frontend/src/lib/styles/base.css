@@ -24,6 +24,15 @@
 	box-sizing: border-box;
 }
 
+*:not(.calendar-scroll) {
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+}
+
+*:not(.calendar-scroll)::-webkit-scrollbar {
+	display: none;
+}
+
 body {
 	min-width: 320px;
 	min-height: 100dvh;
