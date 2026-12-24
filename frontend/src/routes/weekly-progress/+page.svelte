@@ -61,7 +61,7 @@
 		exporting = true;
 		exportError = '';
 		try {
-			await download(`/reports.${format}?primaryDivision=${encodeURIComponent(divisions[selectedDivision])}`);
+			await download(`/reports.${format}?primaryDivision=${encodeURIComponent(divisions[selectedDivision])}&_=${Date.now()}`);
    exportDialog.close();
 		} catch (err) {
 			exportError = err instanceof Error ? err.message : 'Laporan tidak dapat diekspor.';
