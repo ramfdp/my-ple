@@ -88,7 +88,7 @@ export async function upload<T>(path: string, body: FormData, method: 'POST' | '
 }
 
 export async function download(path: string, fallbackName = 'Weekly_Report.pdf'): Promise<void> {
-	const response = await checked(await fetchResponse(`${apiUrl}${path}`, { credentials: 'include' }), 'Download failed.');
+	const response = await checked(await fetchResponse(`${apiUrl}${path}`, { credentials: 'include', cache: 'no-store' }), 'Download failed.');
 	const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
 	const url = URL.createObjectURL(await response.blob());
 	const link = document.createElement('a');

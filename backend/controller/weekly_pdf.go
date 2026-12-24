@@ -66,8 +66,11 @@ func (c *WeeklyController) exportReport(w http.ResponseWriter, r *http.Request, 
 	}
 	filenameDivision := strings.Trim(unsafeFilename.ReplaceAllString(strings.ReplaceAll(division, " ", "_"), "_"), "_")
 	filename := fmt.Sprintf("Weekly_Report_%s_%s_%s.%s", filenameDivision, period.Start.Format("2006-01-02"), period.End.Format("2006-01-02"), format)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Pragma", "no-cache")
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Write(data)
 }
 

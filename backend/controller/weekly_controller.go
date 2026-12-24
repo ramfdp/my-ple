@@ -184,5 +184,6 @@ func (c *WeeklyController) List(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Laporan tidak dapat dimuat."})
 		return
 	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	WriteJSON(w, http.StatusOK, map[string]any{"reports": reports, "groups": exportGroups(reports), "period": period})
 }
