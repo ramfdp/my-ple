@@ -61,7 +61,7 @@
   {#if guests.length}
   <ul aria-label="Tamu dengan akses proyek" aria-live="polite">
     {#each guests as guest (guest.email)}
-      <li><strong>{guestLabel(guest)}</strong>
+      <li><div class="guest"><strong>{guestLabel(guest)}</strong>{#if guestLabel(guest) !== guest.email}<span class="email">{guest.email}</span>{/if}</div>
         <span class="status" class:accepted={guest.accepted}>{guest.accepted ? 'Sudah masuk' : 'Menunggu penerimaan'}</span>
         <div class="actions">
         <button disabled={busy} onclick={() => change(guest.email, guest)}>Kirim ulang</button>
@@ -86,7 +86,9 @@
   button.revoke { color: #9a3030; }
   ul { list-style: none; margin: 1rem 0 0; padding: 0; }
   li { display: grid; grid-template-columns: minmax(0,1fr) minmax(10rem,.5fr) auto; align-items: center; gap: .75rem; padding: .85rem 0; border-top: 1px solid var(--his-border); }
-  li strong { overflow-wrap: anywhere; }
+  li strong, .email { overflow-wrap: anywhere; }
+  .guest { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; min-width: 0; }
+  .email { color: #526572; font-size: .88rem; }
   .status { justify-self: start; padding: .25rem .65rem; border-radius: 1rem; font-size: .82rem; background: #fff3d8; color: #79530f; }
   .status.accepted { background: #e2f3e9; color: #225c3c; }
   .actions { display: flex; flex-wrap: wrap; gap: .4rem; }

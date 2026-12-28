@@ -23,3 +23,9 @@ test('invite form requires a digits-only text PIC, preserving leading zeroes', (
   const input = js.code.match(/Kode PIC\s*<input[^>]+>/)?.[0] ?? '';
   for (const attribute of ['type="text"', 'inputmode="numeric"', 'pattern="[0-9]+"', 'required']) assert.ok(input.includes(attribute), attribute);
 });
+
+test('guest list displays registered email beside guest name without duplicating fallback', () => {
+  const { js } = compile(source, { generate: 'server' });
+  assert.match(js.code, /class="email[^"]*"[\s\S]*guest\.email/);
+  assert.match(js.code, /guestLabel\(guest\)\s*!==\s*guest\.email/);
+});
