@@ -173,6 +173,24 @@ IF NOT EXISTS(SELECT 1 FROM data_migrations WHERE name='cihpk-category-merge-v1'
 END IF;
 END $$;
 
+DO $$ BEGIN
+IF NOT EXISTS(SELECT 1 FROM data_migrations WHERE name='job-category-sort-order-v1') THEN
+  WITH ranked AS (
+    SELECT id,
+      ROW_NUMBER() OVER (
+        PARTITION BY division_id, COALESCE(role_id, 0)
+        ORDER BY
+          CASE WHEN sort_order = 0 AND id > MIN(id) OVER (PARTITION BY division_id, COALESCE(role_id, 0)) THEN 1 ELSE 0 END,
+          sort_order,
+          id
+      ) - 1 AS new_order
+    FROM job_categories
+  )
+  UPDATE job_categories c SET sort_order = r.new_order
+  FROM ranked r WHERE c.id = r.id AND c.sort_order <> r.new_order;
+  INSERT INTO data_migrations(name) VALUES('job-category-sort-order-v1');
+END IF; END $$;
+
 -- Preserve job/category IDs and references; only canonicalize the three CIHPK job labels.
 DO $$ BEGIN
 IF NOT EXISTS(SELECT 1 FROM data_migrations WHERE name='cihpk-job-labels-v2') THEN

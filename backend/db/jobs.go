@@ -177,6 +177,6 @@ func (db *Database) CreateJobCategory(ctx context.Context, input model.JobMaster
 			return input, ErrInvalidReport
 		}
 	}
-	err := db.Conn.QueryRowContext(ctx, `INSERT INTO job_categories(division_id,role_id,name) VALUES($1,$2,$3) RETURNING id`, input.DivisionID, input.RoleID, input.Name).Scan(&input.ID)
+	err := db.Conn.QueryRowContext(ctx, `INSERT INTO job_categories(division_id,role_id,name,sort_order) VALUES($1,$2,$3,COALESCE((SELECT MAX(sort_order)+1 FROM job_categories WHERE division_id=$1 AND role_id IS NOT DISTINCT FROM $2),0)) RETURNING id`, input.DivisionID, input.RoleID, input.Name).Scan(&input.ID)
 	return input, err
 }

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -520,20 +521,52 @@ func (db *Database) ListReports(ctx context.Context, primaryDivision string, wee
 	return reports, nil
 }
 
+func rankOr(ranks map[string]int, key string, fallback int) int {
+	if rank, ok := ranks[key]; ok {
+		return rank
+	}
+	return fallback
+}
+
+func naturalLess(a, b string) bool {
+	split := func(s string) (string, int, bool) {
+		i := len(s)
+		for i > 0 && s[i-1] >= '0' && s[i-1] <= '9' {
+			i--
+		}
+		if i == len(s) {
+			return s, 0, false
+		}
+		n, err := strconv.Atoi(s[i:])
+		if err != nil {
+			return s, 0, false
+		}
+		return strings.TrimSpace(s[:i]), n, true
+	}
+	pa, na, oka := split(a)
+	pb, nb, okb := split(b)
+	if oka && okb && pa == pb && na != nb {
+		return na < nb
+	}
+	return a < b
+}
+
 // SortReports keeps manual and archived PDFs on the existing grouping order.
 func SortReports(reports []model.WeeklyReport) {
 	roleRank := map[string]int{"Project Engineer": 1, "Quality Assurance": 2, "CIHPK": 3}
-	categoryRank := map[string]int{"MK/Supervisi": 1, "Non MK/Non Supervisi": 2, "QA 1": 3, "QA 2": 4}
+	categoryRank := map[string]int{"MK/Supervisi": 1, "Non MK/Non Supervisi": 2, "QA 1": 3, "QA 2": 4, "Tanpa Kategori": 1000}
 	sort.SliceStable(reports, func(i, j int) bool {
 		a, b := reports[i], reports[j]
-		if roleRank[a.Role] != roleRank[b.Role] {
-			return roleRank[a.Role] < roleRank[b.Role]
+		ra, rb := rankOr(roleRank, a.Role, 4), rankOr(roleRank, b.Role, 4)
+		if ra != rb {
+			return ra < rb
 		}
-		if categoryRank[a.WorkDivision] != categoryRank[b.WorkDivision] {
-			return categoryRank[a.WorkDivision] < categoryRank[b.WorkDivision]
+		ca, cb := rankOr(categoryRank, a.WorkDivision, 5), rankOr(categoryRank, b.WorkDivision, 5)
+		if ca != cb {
+			return ca < cb
 		}
 		if a.WorkDivision != b.WorkDivision {
-			return a.WorkDivision < b.WorkDivision
+			return naturalLess(a.WorkDivision, b.WorkDivision)
 		}
 		if a.SortOrder != b.SortOrder {
 			return a.SortOrder < b.SortOrder
