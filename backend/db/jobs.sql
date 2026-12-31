@@ -175,16 +175,21 @@ END $$;
 
 DO $$ BEGIN
 IF NOT EXISTS(SELECT 1 FROM data_migrations WHERE name='job-category-sort-order-v1') THEN
-  WITH ranked AS (
+  WITH base AS (
+    SELECT id, division_id, role_id, sort_order,
+      MIN(id) OVER (PARTITION BY division_id, COALESCE(role_id, 0)) AS first_id
+    FROM job_categories
+  ),
+  ranked AS (
     SELECT id,
       ROW_NUMBER() OVER (
         PARTITION BY division_id, COALESCE(role_id, 0)
         ORDER BY
-          CASE WHEN sort_order = 0 AND id > MIN(id) OVER (PARTITION BY division_id, COALESCE(role_id, 0)) THEN 1 ELSE 0 END,
+          CASE WHEN sort_order = 0 AND id > first_id THEN 1 ELSE 0 END,
           sort_order,
           id
       ) - 1 AS new_order
-    FROM job_categories
+    FROM base
   )
   UPDATE job_categories c SET sort_order = r.new_order
   FROM ranked r WHERE c.id = r.id AND c.sort_order <> r.new_order;
